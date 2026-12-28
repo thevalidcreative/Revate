@@ -1,0 +1,11 @@
+---
+/** Starts dark, like the app, until someone picks another theme. */
+import Default from "@astrojs/starlight/components/ThemeProvider.astro";
+---
+
+<script is:inline>
+  try {
+    if (localStorage.getItem("starlight-theme") === null) localStorage.setItem("starlight-theme", "dark");
+  } catch {}
+</script>
+<Default />

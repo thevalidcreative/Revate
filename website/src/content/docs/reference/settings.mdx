@@ -1,0 +1,46 @@
+---
+title: Settings
+description: Every setting on the settings page, and where the other choices are kept.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Open **Settings** with the gear at the top right of the recorder.
+
+<Shot name="settings" alt="The settings page" width={560} />
+
+| Section | What it holds |
+| --- | --- |
+| From any app | The shortcuts for recording, screenshots, pausing, marking and drawing. [How to change them](/record/shortcuts-and-tray/#change-a-shortcut) |
+| Tray | **Keep running when I close the window**, on at first. Not available on desktops without a tray |
+| In the editor | The editor's keys. They are fixed |
+| Privacy | A short summary of [what Revate stores](/about/privacy/) |
+| Permissions | On a Mac, the [permissions](/start/macos/#give-permissions) Revate needs |
+| Status | Whether FFmpeg was found and clicks can be recorded |
+
+## Choices outside this page
+
+| Choice | Where |
+| --- | --- |
+| Screen, sound, webcam, frames per second, countdown | The recorder, which remembers the last ones |
+| Teleprompter script | The teleprompter |
+| Look of your videos | [Presets](/edit/look/#save-a-look-as-a-preset) in the editor |
+| Export folder | The export window |
+
+## Start values
+
+| Setting | Value |
+| --- | --- |
+| Microphone, computer audio, webcam | Off |
+| Frames per second | 60 |
+| Countdown | 3 seconds |
+| Cursor size | 1.5× |
+| Computer audio volume | 80% |
+
+## Where settings are saved
+
+In `settings.json` and `presets.json` in [Revate's folder](/export/files/#recordings). To start over, quit Revate and delete `settings.json`. Your recordings are not affected.
+
+## Advanced
+
+Set the environment variable `REVATE_FFMPEG_DIR` to a folder with `ffmpeg` and `ffprobe` to use your own FFmpeg.

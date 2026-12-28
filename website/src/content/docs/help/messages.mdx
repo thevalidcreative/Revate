@@ -1,0 +1,78 @@
+---
+title: Messages explained
+description: What Revate's messages mean and what to do about each one.
+---
+
+
+Press <kbd>Ctrl</kbd>+<kbd>F</kbd> (<kbd>Cmd</kbd>+<kbd>F</kbd> on a Mac) and type a few words of your message.
+
+## Starting a recording
+
+| Message | What to do |
+| --- | --- |
+| FFmpeg is missing. Install it, then restart Revate. | [Install FFmpeg](/help/troubleshooting/#ffmpeg-is-missing) |
+| The screen could not be recorded. Allow Revate under System Settings → Privacy & Security → Screen Recording, then restart Revate | [Give the permission](/start/macos/#give-permissions) and restart |
+| macOS did not offer this screen… | The same: check Screen Recording, then restart Revate |
+| No picture arrived within 8 seconds | Try again. On a Mac check the permission, on Wayland the question from your desktop |
+| Choose what to record first | Pick a window or an area in the recorder |
+| The selected area is too small | It must be at least 16 × 16 pixels |
+| That window was closed | Open it again and choose it from the list |
+| That window is not on a visible screen | Bring it back from being minimised, or move it onto a display |
+| That display is not connected any more | Choose another display |
+| A recording is already in progress | Stop the first one from the bar, the tray or with the shortcut |
+
+## Sound and webcam
+
+| Message | What to do |
+| --- | --- |
+| The microphone could not start | Close other apps that use it, check the permission, and choose it again |
+| No microphone was found | Connect one, or choose **Off** |
+| "…" is not connected any more | The device was unplugged. Choose another one |
+
+## Wayland
+
+| Message | What to do |
+| --- | --- |
+| This desktop cannot share its screen. Install the xdg-desktop-portal package made for it | [Install the portal](/record/wayland/#the-desktop-cannot-share-its-screen) |
+| This desktop has no screen sharing portal | The same |
+| PipeWire is not running | Start or install PipeWire, then log in again |
+| Nothing was chosen to record | You closed the desktop's question. Start again and pick something |
+| Mouse effects are off for this recording because this desktop draws the pointer itself | Nothing is wrong. The pointer is part of the picture on this desktop |
+
+## Shortcuts and drawing
+
+| Message | What to do |
+| --- | --- |
+| Another app uses these keys, so choose others. | Press a different combination |
+| Those keys already do something else in Revate | Change the other shortcut first |
+| Drawing on the screen is not possible on this desktop | [Where drawing works](/record/drawing/#where-it-works) |
+
+## Stopping and opening
+
+| Message | What to do |
+| --- | --- |
+| Nothing was recorded | The recording was too short, or no picture arrived. Record again |
+| The last part may be missing | Revate saved what it had. Check the end of the video |
+| This recording could not be opened | A file in its folder is missing or damaged. The message says which |
+| The preview could not be drawn | Close and open the project. If it stays, [report it](/help/support/) |
+| That file is not a video Revate can read | Convert it to MP4 and [import](/record/import/) it again |
+| That picture could not be read; use a PNG or JPEG | Save the picture as PNG or JPEG first |
+
+## Captions, voices and translation
+
+| Message | What to do |
+| --- | --- |
+| Captions need a newer processor than this computer has | They need [AVX2, FMA and BMI2](/start/requirements/#hardware). Write captions by hand instead |
+| The model could not be downloaded; check the internet connection | [A download fails](/help/troubleshooting/#a-download-fails) |
+| The downloaded model was damaged; please try again | Try again. Revate downloads a fresh copy |
+| No speech was found in this recording. | [Check the sound track](/edit/captions/#no-speech-was-found) |
+| There is nothing to translate yet; write captions or add a voiceover first | [Write captions](/edit/captions/) first |
+| The language could not be recognised; choose which one it is in | Pick it under **From** |
+
+## Exporting
+
+| Message | What to do |
+| --- | --- |
+| Another export is still running | Wait for it, or stop it |
+| There are no clicks in this recording to make steps from | Guides and demos need [clicks](/export/guides-and-demos/) |
+| No scrolling was found; scroll slowly through one page while recording | [Record the page again](/export/scrolling-screenshots/) |

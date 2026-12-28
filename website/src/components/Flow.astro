@@ -1,0 +1,24 @@
+---
+/** Boxes in a row, read left to right (top to bottom on phones). */
+interface Props {
+  label: string;
+  steps: { title: string; text: string }[];
+}
+const { label, steps } = Astro.props;
+---
+
+<ol class="flow not-content" aria-label={label}>
+  {steps.map(({ title, text }) => (<li><strong>{title}</strong><span>{text}</span></li>))}
+</ol>
+
+<style>
+  .flow { list-style: none; padding: 0; margin: 1.75rem 0; display: grid; gap: 1.6rem; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  li { position: relative; padding: 0.9rem 1rem; border: 1px solid var(--sl-color-gray-5); border-top: 3px solid #8b5cf6; border-radius: 0.75rem; background: var(--sl-color-gray-6); }
+  strong { display: block; font-family: var(--brand-font); color: var(--sl-color-white); }
+  span { display: block; margin-top: 0.3rem; font-size: var(--sl-text-sm); line-height: 1.5; color: var(--sl-color-gray-2); }
+  li:not(:last-child)::after { content: "→"; position: absolute; right: -1.32rem; top: 50%; translate: 0 -50%; color: #8b5cf6; }
+  @media (max-width: 80rem) {
+    .flow { grid-auto-flow: row; grid-auto-columns: auto; }
+    li:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -1.5rem; translate: -50% 0; }
+  }
+</style>

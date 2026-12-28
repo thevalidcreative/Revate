@@ -1,0 +1,51 @@
+---
+title: Install on Windows
+description: Download Revate, get past the Windows warning, and start it for the first time.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+You need Windows 10 or 11 on a 64-bit Intel or AMD computer.
+
+## Install
+
+<Steps>
+
+1. Open the [latest release](https://github.com/thevalidcreative/Revate/releases/latest) and download two files from **Assets**:
+
+   - `Revate_x.y.z_x64-setup.exe`, the installer
+   - `Fix-Windows.bat`, a small helper
+
+2. Keep both files in the same folder, for example Downloads.
+
+3. Right-click `Fix-Windows.bat` and choose **Run** or **Open**.
+
+4. If a blue window says "Windows protected your PC", choose **More info**, then **Run anyway**.
+
+5. Follow the installer, then open **Revate** from the Start menu.
+
+</Steps>
+
+### Why Windows warns you
+
+The installer is not signed yet, and Windows warns about every unsigned program from the internet. The helper removes the "downloaded from the internet" mark from the installer and starts it, so you see the warning once instead of twice. You can open it in Notepad first to read what it does.
+
+### Install without the helper
+
+Open the `.exe` directly and choose **More info**, then **Run anyway**. For managed computers there is also `Revate_x.y.z_x64_en-US.msi`.
+
+## Update
+
+Revate does not update itself yet. Download the newer installer and run it the same way. Your recordings and settings stay.
+
+## Remove
+
+Uninstall Revate in **Settings → Apps → Installed apps**. If you also want to delete your recordings and the downloaded models, remove the folder `%APPDATA%\com.revate.desktop`.
+
+:::caution
+That folder holds all your recordings. Export or copy the ones you want to keep first.
+:::
+
+## Next
+
+[Make your first recording](/start/first-recording/). If something goes wrong, see [Troubleshooting](/help/troubleshooting/).

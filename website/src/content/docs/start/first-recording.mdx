@@ -1,0 +1,46 @@
+---
+title: Your first recording
+description: Record a short demo, let Revate edit it, and export the finished video.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+This takes a few minutes. Have something ready to show, such as a web page with a few buttons.
+
+<Shot name="recorder" alt="The recorder: a choice of whole screen, window or part of the screen, sound and webcam menus, frames per second, countdown, and a Start recording button" caption="The recorder opens when you start Revate" width={560} />
+
+<Steps>
+
+1. **Choose what to record.** Leave **Whole screen** selected for now.
+
+2. **Choose the sound.** Pick your microphone if you want to talk. Everything is off until you choose it, and Revate remembers your choice.
+
+3. **Choose Start recording.** A countdown of three seconds appears. Click it or press <kbd>Esc</kbd> to cancel.
+
+4. **Do your demo.** Click a few things and pause briefly after each. The zooms are planned from your clicks.
+
+5. **Stop.** Use the red button on the recording bar, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>2</kbd>. The editor opens with your recording, already zoomed and on a background.
+
+6. **Watch it.** Press <kbd>Space</kbd> to play.
+
+7. **Export.** Choose **Export** at the top right, keep **Video** ticked, and choose **Export** again. The file goes to your Videos folder. **Show in folder** opens the place.
+
+</Steps>
+
+<Shot name="editor-zoom" alt="The editor, with the preview, the settings for a zoom on the right and the timeline below" caption="The editor: preview, settings and timeline" />
+
+## Improve it in one minute
+
+- Open **Smart** and choose **Tighten the pace** to speed through the waits.
+- Open **Look** and pick another background.
+- Click a zoom on the timeline and press <kbd>Delete</kbd> if you do not want it.
+
+Your changes are saved by themselves. Find the recording again under **Projects**.
+
+## Next
+
+<CardGrid>
+  <LinkCard title="Set up Revate your way" href="/start/first-settings/" description="Shortcuts, tray and permissions" />
+  <LinkCard title="Tour of the editor" href="/edit/editor/" description="What each part does" />
+</CardGrid>

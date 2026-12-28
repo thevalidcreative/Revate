@@ -1,0 +1,42 @@
+---
+title: Shortcuts and tray
+description: Start and stop from any app, change the keys, and keep Revate ready in the tray.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+## Shortcuts that work in any app
+
+| Action | Keys |
+| --- | --- |
+| Start or stop recording | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>2</kbd> |
+| Pause or resume | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> |
+| Mark this moment | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> |
+| Draw on the screen | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> |
+| Take a screenshot | Not set |
+
+On a Mac these also use Control, not Command. Pause, mark and draw take their keys only while you record, so other apps can use them the rest of the time.
+
+A recording that you start with the shortcut begins at once and uses what you last chose in the recorder.
+
+### Change a shortcut
+
+<Steps>
+
+1. Open **Settings** and find **From any app**.
+2. Click the keys you want to change.
+3. Press the new keys together. Use the cross to have no shortcut.
+
+</Steps>
+
+If Revate says "Another app uses these keys, so choose others", pick a different combination.
+
+On Wayland, apps cannot listen for shortcuts. [Add them in your desktop's settings](/record/wayland/#shortcuts) instead.
+
+## The tray
+
+Click the tray icon for a menu with recording, screenshots, pause, mark, draw, your projects and **Quit Revate**. On Windows and most Linux desktops, a left click opens the app.
+
+When you close the window, Revate stays in the tray, ready to record. To change that, turn off **Keep running when I close the window** in **Settings**.
+
+Some desktops have no tray, such as GNOME without an extension for it. There Revate closes with its last window.

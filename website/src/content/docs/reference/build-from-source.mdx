@@ -1,0 +1,67 @@
+---
+title: Build from source
+description: Compile Revate yourself, run its tests, and send a change.
+---
+
+
+You only need this to change Revate or to run it on a system without a download.
+
+## What you need
+
+- [Node.js](https://nodejs.org) 22 and [pnpm](https://pnpm.io)
+- [Rust](https://rustup.rs)
+- CMake and Clang
+- [Tauri's system packages](https://v2.tauri.app/start/prerequisites/)
+- On Linux also FFmpeg and these packages (Debian and Ubuntu names):
+
+```bash
+sudo apt install ffmpeg libasound2-dev libpulse-dev libpipewire-0.3-dev
+```
+
+## Run it
+
+```bash
+git clone https://github.com/thevalidcreative/Revate.git
+```
+
+```bash
+cd Revate
+```
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm tauri dev
+```
+
+The first start compiles everything and takes a while.
+
+## Make an installer
+
+```bash
+pnpm tauri build
+```
+
+## Run the tests
+
+```bash
+cd src-tauri && cargo test
+```
+
+On Linux, `scripts/test-linux-desktop.sh` starts a virtual desktop and makes a real recording. GitHub Actions does the same on Windows, macOS and Linux for every change.
+
+## Versions
+
+A change that passes all tests becomes a release by itself. The start of the commit message decides the version:
+
+| Message starts with | Next version |
+| --- | --- |
+| `feat:` | A new feature, 0.2.0 → 0.3.0 |
+| `fix:` | A fix, 0.2.0 → 0.2.1 |
+| `docs:`, `ci:` or `test:` | No release |
+
+## Next
+
+[How the code is organised](/about/architecture/). Revate is open source under the [MIT licence](https://github.com/thevalidcreative/Revate/blob/main/LICENSE).

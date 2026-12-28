@@ -1,0 +1,71 @@
+---
+title: Files and storage
+description: Where recordings, exports and models are, how to back them up, and how to free space.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+## Exported files
+
+They go to your Videos folder (Movies on a Mac), or to the folder you choose under **Save in**.
+
+## Recordings
+
+Revate keeps its data in one folder:
+
+| System | Folder |
+| --- | --- |
+| Windows | `%APPDATA%\com.revate.desktop` |
+| macOS | `~/Library/Application Support/com.revate.desktop` |
+| Linux | `~/.local/share/com.revate.desktop` |
+
+import { FileTree as Tree } from "@astrojs/starlight/components";
+
+<Tree>
+
+- com.revate.desktop/
+  - projects/
+    - rec-1798000000-000/ One recording
+      - raw.mp4 The screen
+      - camera.mp4 The webcam, if you used it
+      - mic.wav Your voice
+      - system.wav The computer's sound
+      - events.revents Pointer, clicks and timing
+      - edit.json Your edit
+  - models/ Downloaded models
+  - settings.json
+  - presets.json
+
+</Tree>
+
+A project folder can hold a few more files, such as the thumbnail, voiceover lines and a cleaned-up copy of your voice.
+
+## Manage recordings
+
+Open **Projects** to see them all, newest first, with their length and size.
+
+<Shot name="projects" alt="The Projects window with two recordings and buttons to open, rename and delete" width={640} />
+
+You can open, rename or delete each one. Deleting cannot be undone.
+
+## Free some space
+
+- Delete recordings you have exported and no longer want to edit.
+- Delete files in `models`. Revate downloads a model again when it needs it.
+
+## Back up or move to another computer
+
+<Steps>
+
+1. Quit Revate on both computers. Use **Quit Revate** in the tray menu if it is still running there.
+2. Copy the folders you want from `projects` to the same place on the other computer.
+3. Open **Projects** there and choose **Refresh**.
+
+</Steps>
+
+Copy `presets.json` as well to keep your saved looks.
+
+:::caution
+A project folder holds the original recording, without covers or cuts. Think about that before you give it to someone.
+:::

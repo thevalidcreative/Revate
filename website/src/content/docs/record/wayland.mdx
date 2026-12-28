@@ -1,0 +1,72 @@
+---
+title: Recording on Wayland
+description: What is different on GNOME, KDE and other Wayland desktops, and how to get clicks and shortcuts.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Wayland protects apps from each other. Revate works there, but the desktop decides what it may see. To find out if you use Wayland, run:
+
+```bash
+echo $XDG_SESSION_TYPE
+```
+
+## What is different
+
+- **The desktop asks what to share** each time you record.
+- **Windows are recorded on their own**, even when another window covers them.
+- **Part of the screen** is missing. Record the whole screen and [crop it](/edit/look/#crop).
+- **Drawing on the screen** does not work.
+- **The cursor keeps one shape** over links and text.
+- On desktops that can only draw the pointer into the picture, such as Sway, there are no cursor effects.
+
+## Record clicks
+
+Clicks are hidden from apps, so zooms follow the places where the pointer rests. To record clicks and shortcuts, allow your user to read the input devices:
+
+<Steps>
+
+1. Run this command:
+
+   ```bash
+   sudo usermod -aG input $USER
+   ```
+
+2. Log out and in again.
+
+3. Make a test recording. The clicks now show as dots on the timeline.
+
+</Steps>
+
+:::caution
+After this, **every** app you run can read your mouse and keyboard, not only Revate. To undo it, run `sudo gpasswd -d $USER input` and log in again.
+:::
+
+## Shortcuts
+
+Revate's own shortcuts do not work here. Add custom shortcuts in your desktop's keyboard settings, each with one of these commands:
+
+| Action | Command |
+| --- | --- |
+| Start or stop | `revate record` |
+| Take a screenshot | `revate screenshot` |
+| Pause or resume | `revate pause` |
+| Mark this moment | `revate mark` |
+
+If you use the AppImage, write the full path to the file in place of `revate`.
+
+## Stop a recording
+
+Use the recording bar, one of the shortcuts above, or your desktop's screen sharing menu.
+
+## The desktop cannot share its screen
+
+Revate needs PipeWire and the portal made for your desktop:
+
+| Desktop | Package |
+| --- | --- |
+| GNOME | `xdg-desktop-portal-gnome` |
+| KDE Plasma | `xdg-desktop-portal-kde` |
+| Sway and other wlroots desktops | `xdg-desktop-portal-wlr` |
+
+Install the package, log in again and retry. If nothing helps, choose an X11 session on the login screen, if your desktop still has one.

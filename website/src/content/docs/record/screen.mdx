@@ -1,0 +1,56 @@
+---
+title: Record a screen, window or area
+description: Choose what to record, how smooth it should be, and how long to count down.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+Open Revate and pick one of three choices under **What to record**.
+
+<Shot name="recorder" alt="The recorder with Whole screen selected" width={560} />
+
+## Whole screen
+
+Records everything on one display. If you have more than one, choose the display from the list, which shows its name and size.
+
+## Window
+
+Choose a window from the list. Revate records **the place on the screen where the window is** when you start. Keep the window still and in front: if you move it, the recording stays where it was, and if another window covers it, that one is recorded.
+
+On Wayland it is different: the desktop hands over the window itself, even when it is covered.
+
+## Part of the screen
+
+<Steps>
+
+1. Choose **Part of the screen**. The screen dims.
+2. Drag over the part you want. A click without dragging takes the whole screen, and <kbd>Esc</kbd> cancels.
+3. The recorder shows the size you picked. **Choose again** lets you change it.
+
+</Steps>
+
+<Shot name="recorder-area" alt="The recorder with Part of the screen selected, showing the chosen size and a Choose again button" width={560} />
+
+The part must be at least 16 × 16 pixels. On Wayland this choice is missing: record the whole screen and [crop it](/edit/look/#crop) in the editor.
+
+## Frames per second
+
+**60** looks smoother when things move, and is the default. **30** makes smaller files and asks less of the computer. Use it for long recordings and slower computers.
+
+## Countdown
+
+Gives you 3, 5 or 10 seconds to get ready, or none. Click the countdown or press <kbd>Esc</kbd> to cancel.
+
+## Start
+
+Choose **Start recording**. Revate's own windows hide first, so they do not end up in the video. You can also start from any app with a [shortcut](/record/shortcuts-and-tray/).
+
+## Which size should I record?
+
+Record at the size your screen has, and choose the size of the video when you export. If you make a tutorial for a small player, make the window itself smaller, so buttons and text look larger.
+
+## Next
+
+- [Add sound and a webcam](/record/sound-and-webcam/)
+- [Pause, mark and stop](/record/while-recording/)

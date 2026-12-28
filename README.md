@@ -2,6 +2,8 @@
 
 Record your screen and get a polished video: smooth zooms, a clean cursor, click effects, backgrounds and captions. Everything runs on your own computer, on Windows, macOS and Linux.
 
+**[Guides and help](https://revate.thevalidcreative.com)** · **[Download](https://github.com/thevalidcreative/Revate/releases/latest)**
+
 ## What it does
 
 **Record**
@@ -116,6 +118,7 @@ cd src-tauri && cargo test
 | `src-tauri/src/render`, `export.rs` | Drawing frames and writing files |
 | `src-tauri/src/scroll.rs` | Joining a scrolled page into one picture |
 | `src-tauri/src/ai` | Captions, voiceover, reading text and finding private details, on the device |
+| `website/` | The documentation at [revate.thevalidcreative.com](https://revate.thevalidcreative.com): `npm install`, then `npm run dev` |
 
 ## License
 

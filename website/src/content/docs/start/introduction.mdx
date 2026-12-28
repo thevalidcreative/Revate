@@ -1,0 +1,47 @@
+---
+title: What is Revate?
+description: Revate records your screen and turns the recording into a polished video, on your own computer.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Revate is a free, open-source screen recorder and editor for Windows, macOS and Linux. You record as usual. Revate then zooms to what you clicked, redraws the cursor so it moves smoothly, and puts the recording on a clean background. You can export the result right away or change any part of it.
+
+<Shot name="before" alt="A plain screen recording of a customer list" caption="What the screen looked like while recording" />
+<Shot name="after" alt="The same moment after Revate: zoomed in on the button, with a large cursor, a ring around the click and a coloured background" caption="The same moment in the finished video" />
+
+## The problem it solves
+
+A plain screen recording is hard to follow. Buttons are small, the pointer jumps around, and there are long waits. Fixing that in a normal video editor means placing every zoom by hand.
+
+Revate stores where you moved, clicked and typed next to the recording. It uses that to do most of this work for you:
+
+- **Zooms** are planned from your clicks and typing.
+- **The cursor** is drawn again, larger and smoother, with an effect on each click.
+- **Waiting and silence** can be sped up with one button.
+- **Captions, voiceovers and translations** are made on your computer.
+
+## Who it is for
+
+- **Product and support teams** that make demos, tutorials and help articles
+- **Developers** who show a bug, a feature or a pull request
+- **Teachers and creators** who explain something on a screen
+- **Anyone with private work on screen**, because recordings are never uploaded
+
+## What makes it different
+
+- **Everything is local.** There is no account, no upload and no online storage. See [Privacy](/about/privacy/).
+- **The recording is never changed.** Every edit can be undone, also days later.
+- **One recording becomes many files.** Export a landscape video, a vertical one, a GIF and a [step-by-step guide](/export/guides-and-demos/) in one go.
+
+:::note
+Revate is a young project and its installers are not signed yet, so Windows and macOS warn you the first time. The install guides show what to do. [Known issues](/help/known-issues/) lists the limits of the current version.
+:::
+
+## Next
+
+<CardGrid>
+  <LinkCard title="Check the requirements" href="/start/requirements/" description="Systems, processors and disk space" />
+  <LinkCard title="Make your first recording" href="/start/first-recording/" description="If Revate is already installed" />
+</CardGrid>

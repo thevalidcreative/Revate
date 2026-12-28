@@ -1,0 +1,83 @@
+@font-face {
+  font-family: Sansation;
+  src: url("/fonts/Sansation-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Sansation;
+  src: url("/fonts/Sansation-Bold.ttf") format("truetype");
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+/* The app is dark, so that is where the brand starts. */
+:root {
+  --sl-font: "Inter Variable";
+  --brand-font: Sansation, "Inter Variable", system-ui, sans-serif;
+  --sl-content-width: 46rem;
+  --sl-text-h1: 2.25rem;
+  --sl-color-accent-low: #2a1a52;
+  --sl-color-accent: #7c3aed;
+  --sl-color-accent-high: #c4b0ff;
+  --sl-color-white: #fafafa;
+  --sl-color-gray-1: #ececef;
+  --sl-color-gray-2: #bdbdc4;
+  --sl-color-gray-3: #9a9aa3;
+  --sl-color-gray-4: #5b5b64;
+  --sl-color-gray-5: #2b2b31;
+  --sl-color-gray-6: #17171b;
+  --sl-color-black: #0a0a0a;
+  --aurora: linear-gradient(135deg, #7c5cff, #ff6ec4 55%, #ffb36b);
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #e9e0ff;
+  --sl-color-accent: #6d28d9;
+  --sl-color-accent-high: #4c1d95;
+  --sl-color-white: #121216;
+  --sl-color-gray-1: #232329;
+  --sl-color-gray-2: #3b3b43;
+  --sl-color-gray-3: #5c5c66;
+  --sl-color-gray-4: #8b8b95;
+  --sl-color-gray-5: #d5d5db;
+  --sl-color-gray-6: #efeff3;
+  --sl-color-gray-7: #f7f7f9;
+  --sl-color-black: #ffffff;
+}
+
+h1, h2, h3, h4, .site-title, .group-label span, .card .title, .sl-link-button {
+  font-family: var(--brand-font);
+}
+.sl-markdown-content :is(h1, h2, h3, h4) { letter-spacing: -0.01em; text-wrap: balance; }
+.sl-markdown-content p, .sl-markdown-content li { text-wrap: pretty; }
+.site-title { color: var(--sl-color-white); }
+.site-title img { height: 1.9rem; }
+
+/* Primary buttons look like the app's. */
+.sl-link-button.primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.sl-link-button.primary:hover { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+
+nav.sidebar a[aria-current="page"] { background: #7c3aed; color: #fff; }
+.sl-markdown-content table { display: block; overflow-x: auto; }
+.sl-markdown-content th { white-space: nowrap; }
+.sl-markdown-content kbd {
+  display: inline-block;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--sl-color-gray-5);
+  border-bottom-width: 2px;
+  border-radius: 0.35rem;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  font: 500 0.85em var(--sl-font);
+  white-space: nowrap;
+}
+:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 2px; }
+
+/* The front page is centred over its video. */
+@media (min-width: 50rem) {
+  .hero { grid-template-columns: 1fr; padding-block: clamp(2.5rem, 5vmin, 5rem) 3rem; }
+  .hero .stack, .hero .copy { align-items: center; text-align: center; }
+  .hero .actions { justify-content: center; }
+  .hero .tagline { max-width: 44rem; margin-inline: auto; }
+}
+.hero h1 { text-wrap: balance; }

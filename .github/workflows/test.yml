@@ -5,7 +5,10 @@ name: Test
 on:
     push:
         branches: [main, "claude/**"]
+        # The documentation site is built and published on its own.
+        paths-ignore: ["website/**"]
     pull_request:
+        paths-ignore: ["website/**"]
 
 permissions:
     contents: read

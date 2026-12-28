@@ -1,0 +1,48 @@
+---
+title: Guides and clickable demos
+description: Turn one recording into a written guide with pictures, or a page people click through.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Both are made from your clicks, so the recording must have some. Imported videos have none.
+
+## Step-by-step guide
+
+A guide has one step for each click, with a picture of the moment and a line of text.
+
+<Shot name="guide" alt="A guide in the browser: the title, step one with its text, and a picture with the click marked" width={560} />
+
+Tick **Step-by-step guide** when you [export](/export/export/). You get a folder:
+
+import { FileTree as Tree } from "@astrojs/starlight/components";
+
+<Tree>
+
+- **Add a customer guide/**
+  - index.html Open this in a browser
+  - guide.md The same guide for wikis and README files
+  - step-01.png
+  - step-02.png
+
+</Tree>
+
+The text of a step comes from what you said at that moment, if the project has [captions](/edit/captions/). To get a good guide, say what you do as you click: "Click Add customer."
+
+## Clickable demo
+
+A demo is a web page where people click the same places as you did. Each click leads to the next screen.
+
+<Shot name="demo" alt="A clickable demo in the browser, with a pulsing dot on the button to click and a line of text below" width={560} />
+
+Tick **Clickable demo**. You get a folder with `index.html` and one picture for each screen.
+
+## Share them
+
+Revate does not host them. Put the whole folder on any web server or file host, or send it as a ZIP file. The page and its pictures must stay together.
+
+## Tips
+
+- Click on purpose. Every click becomes a step.
+- [Cut out](/edit/clips/) clicks that do not belong there.
+- Cover private details first. [Covers](/edit/callouts/#cover-something-up) also appear in the pictures.

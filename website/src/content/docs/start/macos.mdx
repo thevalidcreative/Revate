@@ -1,0 +1,71 @@
+---
+title: Install on macOS
+description: Choose the right download for your Mac, allow Revate to open, and give it the permissions it needs.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+You need macOS 12 or later.
+
+## Install
+
+<Steps>
+
+1. Find out which chip your Mac has: open the Apple menu and choose **About This Mac**.
+
+2. Open the [latest release](https://github.com/thevalidcreative/Revate/releases/latest) and download the matching file from **Assets**:
+
+   | Your Mac | File |
+   | --- | --- |
+   | Apple M1 or newer | `Revate_x.y.z_aarch64.dmg` |
+   | Intel | `Revate_x.y.z_x64.dmg` |
+
+3. Open the `.dmg` and drag **Revate** into **Applications**.
+
+4. Open **Terminal** and run this command. It asks for your Mac password, and shows nothing while you type it.
+
+   ```bash
+   sudo xattr -cr /Applications/Revate.app
+   ```
+
+5. Open **Revate** from Applications.
+
+</Steps>
+
+### Why the command is needed
+
+Revate is not signed with a paid Apple certificate yet. macOS therefore blocks it, or says that it "is damaged and can't be opened". The app is fine: the command removes the mark that macOS put on it when you downloaded it.
+
+## Give permissions
+
+macOS asks before an app may see your screen or hear your microphone. Allow Revate under **System Settings → Privacy & Security**. If it is not in a list yet, use the plus button there and pick Revate from Applications.
+
+| Permission | What Revate uses it for |
+| --- | --- |
+| Screen Recording | Recording the screen. Nothing works without it. |
+| Accessibility | Finding the button you clicked, so a zoom can frame it |
+| Input Monitoring | Noticing clicks and typing, for zooms and effects |
+| Microphone | Recording your voice |
+| Camera | Recording your webcam |
+
+:::tip
+Restart Revate after you change a permission. macOS only applies it when the app starts again.
+:::
+
+Recording **computer audio** needs macOS 14.6 or later.
+
+## Update
+
+Revate does not update itself yet. Download the newer `.dmg`, replace the app in Applications, and run the command again. If macOS then stops recording the screen, turn Revate's Screen Recording permission off and on again.
+
+## Remove
+
+Move Revate from Applications to the Trash. If you also want to delete your recordings and the downloaded models, remove `~/Library/Application Support/com.revate.desktop`.
+
+:::caution
+That folder holds all your recordings. Export or copy the ones you want to keep first.
+:::
+
+## Next
+
+[Make your first recording](/start/first-recording/).

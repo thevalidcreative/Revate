@@ -1,0 +1,40 @@
+---
+title: Hide private details
+description: Find passwords, keys, email addresses and card numbers on the screen and cover them.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+Revate can read your recording and put a solid cover on private details. This happens on your computer.
+
+<Steps>
+
+1. Open **Smart** and find **Hide private details**.
+2. Choose what to look for: **Passwords and keys**, **Email addresses** and **Card numbers**.
+3. Choose **Scan and hide**. The first time, a 12 MB model is downloaded.
+4. Watch the whole video and check the covers.
+
+</Steps>
+
+<Shot name="hidden" alt="The editor after a scan, with email addresses and an API key covered and four red Hidden blocks on the timeline" caption="Four details were found and covered in this example" />
+
+## What it finds
+
+- **Passwords and keys:** text next to words such as "password", and strings that look like keys of known services
+- **Email addresses**
+- **Card numbers:** only numbers with a correct check digit, so ordinary long numbers are left alone
+
+:::danger
+Always check the result yourself. The scan reads the screen twice a second and can miss things, above all while a page scrolls, when text is small, or when something appears only for a moment.
+:::
+
+## Correct it
+
+Each cover is a **Hidden** block on the timeline. Drag it, change its size, or delete it if it is not needed. Add a missing one with **Callouts → Hide**.
+
+**Scan again** replaces the covers from the last scan.
+
+## The original still shows everything
+
+Covers are part of the edit and of the exported video, not of the original recording. Share the exported file, never the project folder.

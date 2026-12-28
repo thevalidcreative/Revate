@@ -1,0 +1,17 @@
+---
+/** The finished video from a real recording, on the front page. */
+---
+
+<div class="stage not-content">
+  <video id="demo" src="/demo.mp4" poster="/demo-poster.webp" width="1280" height="720" muted loop playsinline preload="metadata" controls
+    aria-label="A ten second recording finished by Revate: the view zooms to each click, with captions and a background. It has no sound."></video>
+</div>
+<script>
+  const video = document.querySelector<HTMLVideoElement>("#demo");
+  if (video && !matchMedia("(prefers-reduced-motion: reduce)").matches) void video.play().catch(() => {});
+</script>
+
+<style>
+  .stage { margin: 0 auto; max-width: 60rem; padding: 2px; border-radius: 1.1rem; background: var(--aurora); box-shadow: 0 30px 80px -30px #7c5cff80; }
+  video { display: block; width: 100%; height: auto; border-radius: 1rem; background: #0a0a0a; }
+</style>

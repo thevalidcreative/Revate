@@ -1,0 +1,57 @@
+---
+title: System requirements
+description: The systems, processors, memory and disk space Revate needs, and what works where.
+---
+
+
+## Supported systems
+
+| System | Needed | Installer |
+| --- | --- | --- |
+| Windows | Windows 10 or 11, 64-bit Intel or AMD | `.exe` or `.msi` |
+| macOS | macOS 12 or later, Apple or Intel chip | `.dmg`, one per chip |
+| Linux | 64-bit Intel or AMD, X11 or Wayland | AppImage or `.deb` |
+
+The Linux builds are made on Ubuntu 22.04 and tested on Ubuntu 24.04. Older distributions may lack system libraries they need. There are no builds for Windows or Linux on ARM.
+
+## Other software
+
+- **FFmpeg** records and exports the video. The Windows and macOS installers include it. On Linux the `.deb` installs it for you, and the AppImage uses the one on your system.
+- **WebView2** shows the interface on Windows. Most computers have it, and the installer downloads it if it is missing.
+- **PipeWire and a desktop portal** are needed to record on Wayland. GNOME and KDE come with both.
+
+## Hardware
+
+Revate has no fixed minimum for memory or graphics. These things matter most:
+
+- **Processor.** Recording at 60 frames per second and exporting use it the most. If a recording stutters, choose 30 frames per second.
+- **Captions** on Intel and AMD need a processor with AVX2, FMA and BMI2. Most from 2013 or later have them.
+- **Disk space.** The capture is stored at high quality, so long recordings of busy screens take a lot of room. See [Files and storage](/export/files/).
+
+## Downloads for optional features
+
+Some features need a model that runs on your computer. Revate downloads it the first time you use the feature and keeps it, so you need the internet only once.
+
+| Feature | Download |
+| --- | --- |
+| Captions, Fast | 78 MB |
+| Captions, Balanced | 148 MB |
+| Captions, Best | 574 MB |
+| Copy text and hide private details | 12 MB |
+| English voiceover voices | 170 MB |
+| Voices in 31 languages | 400 MB |
+| Translation | About 120 MB for each pair of languages |
+
+## What works where
+
+| Feature | Windows | macOS | Linux, X11 | Linux, Wayland |
+| --- | --- | --- | --- | --- |
+| Whole screen | Yes | Yes | Yes | Yes |
+| Window | Its place on screen | Its place on screen | Its place on screen | The window itself |
+| Part of the screen | Yes | Yes | Yes | Crop in the editor |
+| Computer audio | Yes | macOS 14.6 or later | Yes | Yes |
+| Zooms from clicks | Yes | Yes | Yes | [Needs one setting](/record/wayland/) |
+| Cursor changes shape | Yes | No | Yes | No |
+| Drawing on the screen | Yes | Yes | Needs a compositor | No |
+| Shortcuts from any app | Yes | Yes | Yes | [Through the desktop](/record/wayland/) |
+| Recording bar left out of the video | Yes | Yes | No | No |
