@@ -118,6 +118,17 @@ export interface Overlay extends Rect {
   source: string;
 }
 
+/** Words spoken by a computer voice. */
+export interface Line {
+  start: number;
+  text: string;
+  voice: string;
+  speed: number;
+  /** The spoken sound; missing until it has been made. */
+  file: string | null;
+  length: number;
+}
+
 export interface Edit {
   version: number;
   name: string;
@@ -189,6 +200,7 @@ export interface Edit {
     music: string | null;
     musicVolume: number;
     duck: boolean;
+    voiceover: number;
   };
   captions: {
     visible: boolean;
@@ -201,6 +213,7 @@ export interface Edit {
   showKeys: boolean;
   overlays: Overlay[];
   scenes: Scene[];
+  voiceover: Line[];
 }
 
 export interface ProjectData {

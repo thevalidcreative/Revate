@@ -8,5 +8,7 @@
 - **MediaPipe Selfie Segmentation** by Google, Apache License 2.0, converted by [onnx-community](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation). Finds the person in the webcam picture. Included as `person.onnx`.
 - The portrait used in tests is a NASA photo of Eileen Collins, in the public domain.
 - **Whisper** speech models by OpenAI, MIT. Downloaded on first use, not included.
+- **Kokoro-82M** voice model by hexgrad, Apache License 2.0, converted by [onnx-community](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). Downloaded on first use, not included.
+- **misaki** English pronunciation dictionaries by hexgrad, Apache License 2.0, from [hexgrad/misaki](https://github.com/hexgrad/misaki). Downloaded on first use, not included. Some rules in `src-tauri/src/ai/words.rs` follow its approach to word endings.
 - **ocrs** text recognition models, CC BY-SA 4.0. Downloaded on first use, not included.
 - Rust and JavaScript libraries, under the licences stated in `src-tauri/Cargo.lock` and `pnpm-lock.yaml` packages.

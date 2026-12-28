@@ -11,6 +11,7 @@ import type {
   Edit,
   EditResult,
   ExportSettings,
+  Line,
   Overlay,
   ProjectData,
   ProjectInfo,
@@ -77,6 +78,9 @@ export const findSecrets = (
   id: string,
   wanted: { keys: boolean; emails: boolean; cards: boolean },
 ) => invoke<Overlay[]>("find_secrets", { id, wanted });
+/** Speak lines aloud into the project; gives a file and length for each. */
+export const speak = (id: string, lines: Pick<Line, "text" | "voice" | "speed">[]) =>
+  invoke<{ file: string; length: number }[]>("speak", { id, lines });
 export const cancelTask = () => invoke<void>("cancel_task");
 /** Copy a file into the project; gives its name there. */
 export const addFile = (

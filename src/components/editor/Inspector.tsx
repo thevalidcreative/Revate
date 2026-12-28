@@ -8,6 +8,7 @@ import {
   Crop,
   EyeOff,
   Gauge,
+  AudioLines,
   ImagePlus,
   Mouse,
   Music,
@@ -40,12 +41,13 @@ import {
   listPresets,
   makeCaptions,
   savePreset,
+  speak,
   suggestPace,
   useAppEvent,
 } from "@/lib/tauri";
-import { clock, cutRange, totalLength } from "@/lib/time";
+import { clock, cutRange, lineStart, toOutput, toSource, totalLength } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { Edit, Grade, Overlay, OverlayKind, ProjectData, Scene, Zoom } from "@/types/app";
+import type { Cue, Edit, Grade, Line, Overlay, OverlayKind, ProjectData, Scene, Zoom } from "@/types/app";
 
 /** Same colours as `render/art.rs`, for the swatches. */
 const GRADIENTS: [string, string][] = [
@@ -103,6 +105,7 @@ export function Inspector(props: InspectorProps) {
     if (kind === "scene") setTab("scenes");
     if (kind === "overlay") setTab("callouts");
     if (kind === "cue") setTab("captions");
+    if (kind === "line") setTab("sound");
   }, [kind, selection?.index]);
 
   return (
@@ -707,7 +710,8 @@ function CameraPanel({ project, edit, change }: InspectorProps) {
   );
 }
 
-function SoundPanel({ project, edit, change }: InspectorProps) {
+function SoundPanel(props: InspectorProps) {
+  const { project, edit, change } = props;
   const { audio } = edit;
   const set = (update: Partial<Edit["audio"]>) =>
     change((d) => void Object.assign(d.audio, update));
@@ -747,6 +751,7 @@ function SoundPanel({ project, edit, change }: InspectorProps) {
     ) : (
       <Empty>This recording has no sound of its own. Click sounds are under Cursor.</Empty>
     )}
+    <VoiceoverSection {...props} />
     <Section
       title="Music"
       action={audio.music && <RemoveButton onClick={() => set({ music: null })} />}
@@ -757,7 +762,7 @@ function SoundPanel({ project, edit, change }: InspectorProps) {
       {audio.music ? (
         <>
           <Slider label="Volume" value={audio.musicVolume} disabled={audio.muted} onChange={(musicVolume) => set({ musicVolume })} />
-          {(project.hasMic || (single && project.hasSound)) && (
+          {(project.hasMic || (single && project.hasSound) || edit.voiceover.length > 0) && (
             <Toggle label="Quieter while someone speaks" checked={audio.duck} disabled={audio.muted} onChange={(duck) => set({ duck })} />
           )}
         </>
@@ -768,6 +773,146 @@ function SoundPanel({ project, edit, change }: InspectorProps) {
       )}
     </Section>
     </>
+  );
+}
+
+const VOICES: [string, string][] = [
+  ["heart", "Heart, warm"],
+  ["bella", "Bella, lively"],
+  ["sarah", "Sarah, calm"],
+  ["nicole", "Nicole, whispering"],
+  ["michael", "Michael, steady"],
+  ["fenrir", "Fenrir, deep"],
+  ["puck", "Puck, upbeat"],
+];
+
+/** Captions put back together into whole sentences. */
+function sentences(cues: Cue[]): Cue[] {
+  const out: Cue[] = [];
+  for (const cue of cues) {
+    const last = out.at(-1);
+    const together = last && !/[.!?…]$/.test(last.text) && cue.start - last.end < 1;
+    if (together && last.text.length + cue.text.length < 400) {
+      last.text += ` ${cue.text.trim()}`;
+      last.end = cue.end;
+    } else {
+      out.push({ ...cue, text: cue.text.trim() });
+    }
+  }
+  return out.filter((cue) => /[\p{L}\p{N}]/u.test(cue.text));
+}
+
+function VoiceoverSection({ project, edit, change, selection, onSelect, onRemove, sourceTime }: InspectorProps) {
+  const task = useTask("voiceover");
+  const lines = edit.voiceover;
+  const index = selection?.kind === "line" ? selection.index : -1;
+  const line = lines[index];
+  const waiting = lines.filter((l) => !l.file && l.text.trim());
+  const voice = line?.voice ?? lines.at(-1)?.voice ?? "heart";
+  // What is said no longer matches the sound, so that has to be made again.
+  const reword = (values: Partial<Line>) =>
+    change((d) => void Object.assign(d.voiceover[index], values, { file: null, length: 0 }));
+
+  const make = (wanted: Line[]) =>
+    task.run(async () => {
+      const asked = wanted.map(({ text, voice, speed }) => ({ text, voice, speed }));
+      const spoken = await speak(project.id, asked);
+      change((d) => {
+        for (const l of d.voiceover) {
+          // Lines may have moved or changed meanwhile.
+          const at = asked.findIndex((a) => a.text === l.text && a.voice === l.voice && a.speed === l.speed);
+          if (at >= 0) Object.assign(l, spoken[at]);
+        }
+      });
+    });
+
+  const add = () => {
+    change((d) => void d.voiceover.push({ start: sourceTime, text: "", voice, speed: 1, file: null, length: 0 }));
+    onSelect({ kind: "line", index: lines.length });
+  };
+
+  const readCaptions = () =>
+    task.run(async () => {
+      const said = sentences(edit.captions.cues);
+      const spoken = await speak(project.id, said.map(({ text }) => ({ text, voice, speed: 1 })));
+      change((d) => {
+        let free = 0;
+        d.voiceover = said.flatMap(({ start, end, text }, i) => {
+          const at = toOutput(d.clips, start, end)[0]?.[0];
+          if (at === undefined) return [];
+          // A line waits for the one before it to finish.
+          const begin = Math.max(at, free);
+          free = begin + spoken[i].length + 0.15;
+          return [{ start: toSource(d.clips, begin), text, voice, speed: 1, ...spoken[i] }];
+        });
+        d.audio.mic = 0;
+      });
+      toast.success("The voiceover replaces your recorded voice. Undo to go back.");
+    });
+
+  const starts = line && lineStart(edit.clips, line);
+  const over = line?.file && starts !== undefined ? starts + line.length - totalLength(edit.clips) : 0;
+  return (
+    <Section title="Voiceover" action={line && <RemoveButton onClick={onRemove} />}>
+      {line && (
+        <>
+          <textarea
+            key={index}
+            autoFocus={!line.text}
+            className={cn(fieldClass, "min-h-24 resize-y")}
+            aria-label="What to say"
+            placeholder="Type what to say, in English"
+            maxLength={5000}
+            value={line.text}
+            onChange={(event) => reword({ text: event.target.value })}
+          />
+          <label className="text-[12px] text-muted-foreground">
+            Voice
+            <select className={cn(selectClass, "mt-1.5 text-foreground")} value={line.voice} onChange={(event) => reword({ voice: event.target.value })}>
+              {VOICES.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <Choice
+            label="Pace"
+            value={line.speed}
+            options={[
+              { value: 0.85, label: "Slow" },
+              { value: 1, label: "Normal" },
+              { value: 1.15, label: "Brisk" },
+              { value: 1.3, label: "Fast" },
+            ]}
+            onChange={(speed) => reword({ speed })}
+          />
+          {over > 0.2 && (
+            <p className="text-[11px] text-amber-400" role="status">
+              The video ends {over.toFixed(1)} seconds before this line does. Move it earlier or shorten it.
+            </p>
+          )}
+        </>
+      )}
+      {task.bar ??
+        (waiting.length > 0 && (
+          <Button size="sm" onClick={() => void make(waiting)}>
+            <AudioLines /> {waiting.length === 1 ? "Speak it" : `Speak ${waiting.length} lines`}
+          </Button>
+        ))}
+      <Button variant="outline" size="sm" onClick={add}>
+        Add a line at the playhead
+      </Button>
+      {edit.captions.cues.length > 0 && !task.busy && (
+        <Button variant="outline" size="sm" onClick={() => void readCaptions()}>
+          Read my captions aloud
+        </Button>
+      )}
+      {lines.length > 0 && (
+        <Slider label="Volume" max={2} value={edit.audio.voiceover} disabled={edit.audio.muted} onChange={(voiceover) => change((d) => void (d.audio.voiceover = voiceover))} />
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        Spoken on this computer, in English. The first time downloads a 170 MB voice.
+      </p>
+    </Section>
   );
 }
 

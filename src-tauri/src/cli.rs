@@ -83,6 +83,11 @@ fn root() -> Result<PathBuf> {
     Ok(dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER).join("projects"))
 }
 
+/// Where downloaded models are kept, shared with the app.
+pub fn models() -> Result<PathBuf> {
+    Ok(dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER).join("models"))
+}
+
 /// Make a recording from a file. Returns its ID.
 pub fn import(file: &Path) -> Result<String> {
     let stamp = chrono::Utc::now().timestamp_millis();

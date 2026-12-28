@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Bookmark } from "lucide-react";
 
-import { clipLength, clock, toOutput, toSource } from "@/lib/time";
+import { clipLength, clock, lineLength, lineStart, toOutput, toSource } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Edit, ProjectData, Zoom } from "@/types/app";
 
 export type Selection = {
-  kind: "clip" | "zoom" | "scene" | "overlay" | "cue";
+  kind: "clip" | "zoom" | "scene" | "overlay" | "cue" | "line";
   index: number;
 } | null;
 
@@ -32,6 +32,8 @@ interface Props {
     start: number,
     end: number,
   ) => void;
+  /** Start a line of the voiceover at this recording time. */
+  onLine: (index: number, start: number) => void;
   onTrim: (index: number, grip: "start" | "end", source: number) => void;
 }
 
@@ -159,6 +161,13 @@ export function Timeline(props: Props) {
       </Block>
     );
   };
+
+  const lines = edit.voiceover.flatMap((line, index) => {
+    const start = lineStart(clips, line);
+    return start === undefined
+      ? []
+      : [{ index, start, end: Math.min(duration, start + lineLength(line)) }];
+  });
 
   let at = 0;
   return (
@@ -300,6 +309,38 @@ export function Timeline(props: Props) {
           </Track>
         )}
 
+        {rows(lines).map((row, i) => (
+          <Track key={`line${i}`}>
+            {row.map((at) => {
+              const { start, end, index } = lines[at];
+              const line = edit.voiceover[index];
+              return (
+                <Block
+                  key={index}
+                  left={start * perSecond}
+                  width={(end - start) * perSecond}
+                  selected={selection?.kind === "line" && selection.index === index}
+                  color={cn(
+                    "bg-emerald-700 text-white",
+                    !line.file && "bg-emerald-950 text-emerald-200 outline-1 -outline-offset-1 outline-dashed outline-emerald-500",
+                  )}
+                  fixed
+                  onGrip={() => (event) => {
+                    props.onSelect({ kind: "line", index });
+                    drag(event, (dx) => {
+                      const next = Math.min(Math.max(0, start + dx / perSecond), Math.max(0, duration - 0.1));
+                      props.onLine(index, toSource(clips, next));
+                    });
+                  }}
+                  onFocus={() => props.onSelect({ kind: "line", index })}
+                >
+                  <span className="min-w-0 truncate">{line.text || "Empty line"}</span>
+                </Block>
+              );
+            })}
+          </Track>
+        ))}
+
         <div
           className="pointer-events-none absolute inset-y-0 w-px bg-white"
           style={{ left: time * perSecond }}
@@ -330,6 +371,7 @@ function Block({
   selected,
   color,
   tall,
+  fixed,
   onGrip,
   onFocus,
   children,
@@ -339,6 +381,8 @@ function Block({
   selected: boolean;
   color: string;
   tall?: boolean;
+  /** Can be moved but not made longer or shorter. */
+  fixed?: boolean;
   onGrip: (grip: Grip) => (event: ReactPointerEvent) => void;
   onFocus: () => void;
   children: ReactNode;
@@ -358,14 +402,18 @@ function Block({
       style={{ left, width: Math.max(4, width - 1) }}
     >
       {children}
-      <span
-        onPointerDown={onGrip("start")}
-        className="absolute inset-y-0 left-0 w-2 cursor-ew-resize hover:bg-white/30"
-      />
-      <span
-        onPointerDown={onGrip("end")}
-        className="absolute inset-y-0 right-0 w-2 cursor-ew-resize hover:bg-white/30"
-      />
+      {!fixed && (
+        <>
+          <span
+            onPointerDown={onGrip("start")}
+            className="absolute inset-y-0 left-0 w-2 cursor-ew-resize hover:bg-white/30"
+          />
+          <span
+            onPointerDown={onGrip("end")}
+            className="absolute inset-y-0 right-0 w-2 cursor-ew-resize hover:bg-white/30"
+          />
+        </>
+      )}
     </div>
   );
 }

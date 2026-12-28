@@ -63,7 +63,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
   const { project, edit, result, change, setTrial } = editor;
   const canvas = useRef<HTMLCanvasElement>(null);
   const duration = result?.duration ?? project?.duration ?? 0;
-  const player = usePlayer(sessionId, canvas, duration, editor.revision, project?.hasSound || !!edit?.audio.music || !!edit?.cursor.clickSound || !!edit?.cursor.keySound);
+  const player = usePlayer(sessionId, canvas, duration, editor.revision, project?.hasSound || !!edit?.audio.music || !!edit?.voiceover.some((line) => line.file) || !!edit?.cursor.clickSound || !!edit?.cursor.keySound);
 
   const [picked, setSelection] = useState<Selection>(null);
   const [scale, setScale] = useState(1);
@@ -91,6 +91,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
       scene: edit.scenes,
       overlay: edit.overlays,
       cue: edit.captions.cues,
+      line: edit.voiceover,
     }[picked.kind];
     return picked.index < list.length ? picked : null;
   }, [picked, edit, zooms]);
@@ -118,6 +119,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
         if (kind === "overlay") d.overlays.splice(index, 1);
         if (kind === "scene") d.scenes.splice(index, 1);
         if (kind === "cue") d.captions.cues.splice(index, 1);
+        if (kind === "line") d.voiceover.splice(index, 1);
         // Something has to be left to play.
         if (kind === "clip" && d.clips.length > 1) d.clips.splice(index, 1);
       });
@@ -429,6 +431,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
                   });
                 }
               }}
+              onLine={(index, start) => change((d) => void (d.voiceover[index].start = start))}
               onTrim={(index, grip, source) =>
                 change((d) => {
                   const clip = d.clips[index];

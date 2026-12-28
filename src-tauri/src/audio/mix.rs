@@ -1,12 +1,13 @@
-//! The finished sound: voice, computer audio and click sounds, cut and sped up
-//! to match the video. The preview plays the same file the export uses.
+//! The finished sound: voice, computer audio, voiceover, music and click sounds,
+//! cut and sped up to match the video. The preview plays the same file the export uses.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
-use hound::{SampleFormat, WavSpec, WavWriter};
+use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 
+use crate::ai::voice;
 use crate::capture::session::{MIC_FILE, SYSTEM_FILE};
 use crate::edit::{project_file, Edit};
 use crate::timeline::Timeline;
@@ -94,7 +95,9 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
 
     let effects = output.with_extension("clicks.wav");
     let has_effects = write_click_sounds(edit, timeline, trail, &effects)?;
-    if inputs.is_empty() && !has_effects && music.is_none() {
+    let narration = output.with_extension("voiceover.wav");
+    let has_narration = write_voiceover(dir, edit, timeline, &narration)?;
+    if inputs.is_empty() && !has_effects && !has_narration && music.is_none() {
         return Ok(false);
     }
 
@@ -147,6 +150,21 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
         labels.push_str(&format!("[{count}:a]"));
         count += 1;
     }
+    // Whoever speaks, recorded or not, turns the music down.
+    let mut speakers: Vec<&str> = Vec::new();
+    if has_voice {
+        speakers.push("[m0]");
+    }
+    if has_narration {
+        cmd.arg("-i").arg(&narration);
+        graph.push_str(&format!(
+            "[{count}:a]aresample={RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,volume={:.3}[spoken];",
+            edit.audio.voiceover,
+        ));
+        labels.push_str("[spoken]");
+        speakers.push("[spoken]");
+        count += 1;
+    }
     if let Some(music) = music {
         cmd.args(["-stream_loop", "-1", "-i"]).arg(music);
         let length = timeline.duration();
@@ -158,11 +176,18 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
             fade / 4.0,
             length - fade,
         ));
-        if edit.audio.duck && has_voice {
-            graph.push_str(
-                "[m0]asplit[voice][key];[music][key]sidechaincompress=threshold=0.015:ratio=2.5:attack=60:release=700[ducked];",
-            );
-            labels = labels.replacen("[m0]", "[voice]", 1) + "[ducked]";
+        if edit.audio.duck && !speakers.is_empty() {
+            for (i, speaker) in speakers.iter().enumerate() {
+                graph.push_str(&format!("{speaker}asplit[voice{i}][key{i}];"));
+                labels = labels.replacen(speaker, &format!("[voice{i}]"), 1);
+            }
+            let keys: String = (0..speakers.len()).map(|i| format!("[key{i}]")).collect();
+            graph.push_str(&format!(
+                "{keys}amix=inputs={}:normalize=0:duration=longest,apad[key];\
+                 [music][key]sidechaincompress=threshold=0.015:ratio=2.5:attack=60:release=700[ducked];",
+                speakers.len(),
+            ));
+            labels.push_str("[ducked]");
         } else {
             labels.push_str("[music]");
         }
@@ -181,7 +206,37 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
     let result = run(cmd);
     std::fs::remove_file(&script).ok();
     std::fs::remove_file(&effects).ok();
+    std::fs::remove_file(&narration).ok();
     result.map(|()| true)
+}
+
+/// Write every spoken line where it belongs. Returns false when there are none.
+fn write_voiceover(dir: &Path, edit: &Edit, timeline: &Timeline, path: &Path) -> Result<bool> {
+    if edit.audio.voiceover <= 0.0 {
+        return Ok(false);
+    }
+    let rate = voice::RATE as f64;
+    let mut samples = vec![0i16; (timeline.duration() * rate) as usize + 1];
+    let mut found = false;
+    for line in &edit.voiceover {
+        let Some(sound) = line.file.as_deref().and_then(|name| project_file(dir, name)) else { continue };
+        let Some(start) = timeline.line_start(line) else { continue };
+        let Ok(sound) = WavReader::open(&sound) else { continue };
+        for (slot, value) in samples.iter_mut().skip((start * rate) as usize).zip(sound.into_samples::<i16>()) {
+            *slot = slot.saturating_add(value?);
+        }
+        found = true;
+    }
+    if found {
+        let spec =
+            WavSpec { channels: 1, sample_rate: voice::RATE, bits_per_sample: 16, sample_format: SampleFormat::Int };
+        let mut writer = WavWriter::create(path, spec)?;
+        for value in samples {
+            writer.write_sample(value)?;
+        }
+        writer.finalize()?;
+    }
+    Ok(found)
 }
 
 /// Write the click and key sounds. Returns false when there are none.

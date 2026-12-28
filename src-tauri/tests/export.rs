@@ -3,9 +3,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use revate_lib::edit::{Clip, Cue, Edit, Overlay, Scene};
+use revate_lib::audio::mix::mix;
+use revate_lib::edit::{Clip, Cue, Edit, Line, Overlay, Scene};
 use revate_lib::export::{export, ExportSettings, Format, Quality};
 use revate_lib::media::FrameSource;
+use revate_lib::timeline::Timeline;
+use revate_lib::trail::Trail;
 use revate_lib::utils::capture_meta::{write_capture_meta, CaptureMeta, PixelRect};
 use revate_lib::utils::ffmpeg::ffmpeg;
 use revate_lib::utils::ffprobe::probe;
@@ -200,4 +203,38 @@ fn videos_and_pictures_can_be_imported() {
         std::fs::remove_dir_all(dir).ok();
     }
     std::fs::remove_dir_all(source).ok();
+}
+
+#[test]
+fn a_voiceover_plays_at_its_moment_after_cuts() {
+    let dir = project("voiceover");
+    let spec = hound::WavSpec { channels: 1, sample_rate: 24_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+    let mut line = hound::WavWriter::create(dir.join("spoken-test.wav"), spec).unwrap();
+    for i in 0..12_000 {
+        line.write_sample(((i as f32 * 0.2).sin() * 12_000.0) as i16).unwrap();
+    }
+    line.finalize().unwrap();
+    let mut edit = Edit::default();
+    edit.audio.mic = 0.0;
+    edit.audio.system = 0.0;
+    edit.clips = vec![
+        Clip { start: 0.0, end: 1.0, ..Clip::default() },
+        Clip { start: 2.0, end: 4.0, speed: 2.0, ..Clip::default() },
+    ];
+    let line = |start| Line { start, file: Some("spoken-test.wav".into()), length: 0.5, ..Line::default() };
+    // The second was cut away, and the third has no sound yet.
+    edit.voiceover = vec![line(2.6), line(1.2), Line { text: "Later".into(), ..Line::default() }];
+    let timeline = Timeline::new(&edit.clips);
+    let output = dir.join("mix.wav");
+    assert!(mix(&dir, &edit, &timeline, &Trail::default(), &output).unwrap());
+    let samples: Vec<i16> = hound::WavReader::open(&output).unwrap().into_samples().map(Result::unwrap).collect();
+    let loud = |from: f64, to: f64| {
+        let part = &samples[(from * 48_000.0) as usize * 2..(to * 48_000.0) as usize * 2];
+        part.iter().map(|v| v.unsigned_abs()).max().unwrap()
+    };
+    // 2.6 s in the recording is 1.3 s in the video, and the line keeps its own pace.
+    assert!(loud(0.0, 1.28) < 50 && loud(1.35, 1.75) > 5_000 && loud(1.85, 2.0) < 50);
+    edit.voiceover.truncate(0);
+    assert!(!mix(&dir, &edit, &timeline, &Trail::default(), &output).unwrap());
+    std::fs::remove_dir_all(dir).ok();
 }

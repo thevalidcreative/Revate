@@ -24,12 +24,13 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 - Seven looks between clips: cut, fade, black, white, push, wipe and zoom
 - Colour looks and correction for the recording and the webcam
 - Text that fades, pops, slides or types itself, plus pictures, arrows, boxes, spotlights, blur and solid covers
-- Music that repeats to fit, fades out, and gets quieter while you speak
+- Music that repeats to fit, fades out, and gets quieter while someone speaks
 
 **Save time**
 - *Tighten the pace* speeds through waiting, long typing and dead air
 - *Hide private details* reads the screen and covers keys, email addresses and card numbers. It can miss things, so check the result
 - Captions written from speech, with translation to English
+- A voiceover from typed text in seven voices, in English, made on your computer. It can also read your captions in place of your own voice
 - One recording to landscape, vertical, square, GIF, an illustrated step-by-step guide, a clickable web demo and an SRT file
 
 **Export** MP4, WebM, ProRes or GIF, up to 4K. The preview and the export are drawn by the same code, so they match.
@@ -52,7 +53,7 @@ revate export <recording> --format gif --size 540 --output demo.gif
 
 ## Privacy
 
-Recordings never leave your computer. Revate goes online only to download a caption or text-reading model the first time you use that feature. It records *when* you typed, for zooms and pacing, but not which letters; only shortcuts such as Ctrl+C are kept by name.
+Recordings never leave your computer. Revate goes online only to download a caption, voice or text-reading model the first time you use that feature. It records *when* you typed, for zooms and pacing, but not which letters; only shortcuts such as Ctrl+C are kept by name.
 
 ## Known limits
 
@@ -101,7 +102,7 @@ cd src-tauri && cargo test
 | `src-tauri/src/plan.rs`, `motion.rs`, `timeline.rs` | Working out zooms, movement and cuts |
 | `src-tauri/src/target.rs` | Finding the button, field or panel under a click |
 | `src-tauri/src/render`, `export.rs` | Drawing frames and writing files |
-| `src-tauri/src/ai` | Captions and finding private details, on the device |
+| `src-tauri/src/ai` | Captions, voiceover and finding private details, on the device |
 
 ## License
 

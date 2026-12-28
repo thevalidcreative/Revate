@@ -6,14 +6,16 @@
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use anyhow::{bail, Context, Result};
 use base64::Engine;
 use serde_json::{json, Value};
 
+use crate::ai::voice;
 use crate::cli;
 use crate::commands::editor::display_name;
-use crate::edit::Edit;
+use crate::edit::{Edit, Line};
 use crate::export::screen_file;
 use crate::media::FrameSource;
 use crate::render::{active_zooms, Renderer};
@@ -115,6 +117,26 @@ fn tools() -> Value {
                 "seconds": { "type": "number", "description": "Time in the finished video" },
             }),
             &["recording", "seconds"],
+        ),
+        tool(
+            "add_voiceover",
+            "Speak lines of English text over the video in a computer voice, made on this computer. Adds to the \
+             lines already there; to change or remove lines use change_edit with `voiceover`. The first use \
+             downloads a 170 MB voice. Returns when each line ends, so the next can start after it.",
+            json!({
+                "recording": recording,
+                "lines": { "type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "start": { "type": "number", "description": "Seconds in the recording" },
+                        "text": { "type": "string" },
+                        "voice": { "type": "string", "enum": voice::VOICES.map(|(name, _)| name) },
+                        "speed": { "type": "number", "description": "0.5 to 2, default 1" },
+                    },
+                    "required": ["start", "text"],
+                } },
+            }),
+            &["recording", "lines"],
         ),
         tool(
             "export_video",
@@ -229,6 +251,29 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>> {
             let data = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
             Ok(vec![json!({ "type": "image", "data": data, "mimeType": "image/png" })])
         }
+        "add_voiceover" => {
+            let duration = crate::utils::ffprobe::probe(&video)?.duration_ms as f64 / 1000.0;
+            let requests: Vec<voice::Request> = serde_json::from_value(args["lines"].clone())?;
+            let starts = args["lines"].as_array().into_iter().flatten().map(|line| line["start"].as_f64());
+            let starts: Vec<f64> = starts.collect::<Option<_>>().context("every line needs a `start`")?;
+            let spoken =
+                voice::narrate(&dir, &cli::models()?, requests.clone(), &AtomicBool::new(false), |_| {}, |_| {})?;
+            let mut edit = Edit::load(&dir);
+            let mut said = Vec::new();
+            for ((request, start), spoken) in requests.into_iter().zip(starts).zip(spoken) {
+                said.push(json!({ "start": start, "seconds": spoken.length }));
+                edit.voiceover.push(Line {
+                    start,
+                    text: request.text,
+                    voice: request.voice,
+                    speed: request.speed,
+                    file: Some(spoken.file),
+                    length: spoken.length,
+                });
+            }
+            edit.sanitized(duration).save(&dir)?;
+            Ok(vec![text(serde_json::to_string(&said)?)])
+        }
         "export_video" => {
             let output = new_place(word("output")?)?;
             let mut command = vec![recording.to_string(), "--output".into(), output.to_string_lossy().into_owned()];
@@ -259,7 +304,7 @@ mod tests {
         assert_eq!(hello.unwrap()["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(answer(&json!({ "method": "notifications/initialized" })), None);
         let tools = answer(&json!({ "id": 2, "method": "tools/list" })).unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 8);
         assert_eq!(answer(&json!({ "id": 3, "method": "nope" })).unwrap()["error"]["code"], -32601);
         let bad = answer(&json!({ "id": 4, "method": "tools/call", "params": { "name": "see_frame" } })).unwrap();
         assert_eq!(bad["result"]["isError"], true);

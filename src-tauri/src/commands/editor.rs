@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
-use crate::ai::{activity, secrets, speech};
+use crate::ai::{activity, secrets, speech, voice};
 use crate::ai::{ensure, SPEECH_BALANCED, SPEECH_BEST, SPEECH_FAST, TEXT_FINDER, TEXT_READER};
 use crate::audio::mix::{has_sound, mix};
 use crate::capture::session::{CAMERA_FILE, MIC_FILE, SYSTEM_FILE};
@@ -374,6 +374,24 @@ pub async fn find_secrets(
     .await
 }
 
+/// Speak lines of text into the project, giving back one file for each.
+#[tauri::command]
+pub async fn speak(
+    app: AppHandle,
+    state: State<'_, EditorState>,
+    id: String,
+    lines: Vec<voice::Request>,
+) -> Result<Vec<voice::Spoken>, String> {
+    let dir = session_dir(&app, &id)?;
+    let models = models_dir(&app)?;
+    let cancel = task(&state);
+    blocking(move || {
+        let download = report(&app, "voiceover", "download");
+        voice::narrate(&dir, &models, lines, &cancel, download, report(&app, "voiceover", "work"))
+    })
+    .await
+}
+
 /// Copy a picture or music into the project. Returns its file name there.
 #[tauri::command]
 pub async fn add_file(app: AppHandle, id: String, path: String, kind: String) -> Result<String, String> {
@@ -407,6 +425,7 @@ pub fn save_preset(app: AppHandle, name: String, edit: Option<Edit>) -> Result<B
             edit.frame.crop = None;
             edit.frame.title.clear();
             edit.scenes.clear();
+            edit.voiceover.clear();
             edit.audio.music = None;
             presets.insert(name.trim().chars().take(60).collect(), edit);
         }

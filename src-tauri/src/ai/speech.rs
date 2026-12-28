@@ -63,7 +63,10 @@ pub fn transcribe(
     let mut progress = progress;
     params.set_progress_callback_safe(move |percent: i32| progress(percent as f64 / 100.0));
     let stop = cancel.clone();
-    params.set_abort_callback_safe(move || stop.load(Ordering::Relaxed));
+    // Boxed because whisper-rs 0.16 reads whatever it is given as this very type,
+    // and otherwise stops at random.
+    let stop: Box<dyn FnMut() -> bool> = Box::new(move || stop.load(Ordering::Relaxed));
+    params.set_abort_callback_safe(stop);
 
     let result = state.full(params, &samples);
     if cancel.load(Ordering::Relaxed) {

@@ -192,6 +192,24 @@ document! {
         music_volume: f64 = 0.25,
         /// Turn the music down while someone speaks.
         duck: bool = true,
+        /// Loudness of voiceover lines.
+        voiceover: f64 = 1.0,
+    }
+}
+
+document! {
+    /// Words spoken by a computer voice.
+    Line {
+        /// When it starts. It then plays at its own pace, whatever the speed of
+        /// the video.
+        start: f64 = 0.0,
+        text: String = String::new(),
+        voice: String = "heart".into(),
+        speed: f64 = 1.0,
+        /// The spoken sound inside the project folder, once there is one.
+        file: Option<String> = None,
+        /// How long that takes, in seconds.
+        length: f64 = 0.0,
     }
 }
 
@@ -251,6 +269,7 @@ document! {
         show_keys: bool = true,
         overlays: Vec<Overlay> = Vec::new(),
         scenes: Vec<Scene> = Vec::new(),
+        voiceover: Vec<Line> = Vec::new(),
     }
 }
 
@@ -364,6 +383,12 @@ impl Edit {
         fix(&mut self.audio.music_volume, 0.0, 2.0);
         fix(&mut self.audio.mic, 0.0, 3.0);
         fix(&mut self.audio.system, 0.0, 3.0);
+        fix(&mut self.audio.voiceover, 0.0, 2.0);
+        for line in &mut self.voiceover {
+            fix(&mut line.start, 0.0, duration);
+            fix(&mut line.speed, 0.5, 2.0);
+            fix(&mut line.length, 0.0, 3600.0);
+        }
         fix(&mut self.captions.size, 0.4, 3.0);
         fix(&mut self.captions.y, 0.05, 0.97);
         for overlay in &mut self.overlays {

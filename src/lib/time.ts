@@ -1,4 +1,4 @@
-import type { Clip } from "@/types/app";
+import type { Clip, Line } from "@/types/app";
 
 /** `1:05` or, with tenths, `1:05.3`. */
 export function clock(seconds: number, tenths = false): string {
@@ -47,6 +47,14 @@ export function toOutput(
   }
   return out;
 }
+
+/** When a line of the voiceover starts in the video. Mirrors `timeline.rs`. */
+export const lineStart = (clips: Clip[], line: Line): number | undefined =>
+  toOutput(clips, line.start, line.start + Math.max(line.length, 0.1))[0]?.[0];
+
+/** How long a line takes, guessed from its words until it has been spoken. */
+export const lineLength = (line: Line) =>
+  line.file ? line.length : Math.max(0.8, line.text.length / 15 / line.speed);
 
 /** Cut the clip under an output time in two. */
 export function splitAt(clips: Clip[], time: number): Clip[] {

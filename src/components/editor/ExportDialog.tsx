@@ -243,6 +243,11 @@ export function ExportDialog({
         </div>
 
         <div className="sticky -bottom-5 -mx-5 -mb-5 flex flex-col gap-3 border-t border-border bg-card p-5">
+        {edit.voiceover.some((line) => !line.file && line.text.trim()) && (
+          <p role="status" className="text-[12px] text-amber-400">
+            Part of the voiceover has not been spoken yet and will be silent. Press Speak under Sound first.
+          </p>
+        )}
         {saved.length > 0 && (
           <ul className="flex flex-col gap-1.5">
             {saved.map(({ id, path }) => (

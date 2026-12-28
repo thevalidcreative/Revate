@@ -7,6 +7,8 @@ pub mod activity;
 pub mod person;
 pub mod secrets;
 pub mod speech;
+pub mod voice;
+pub mod words;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

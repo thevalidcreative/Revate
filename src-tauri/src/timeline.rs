@@ -1,6 +1,6 @@
 //! Mapping between the recording and the finished video.
 
-use crate::edit::Clip;
+use crate::edit::{Clip, Line};
 
 /// Seconds a transition between clips takes.
 const TRANSITION: f64 = 0.55;
@@ -74,6 +74,12 @@ impl Timeline {
             .iter()
             .find(|(clip, _)| source >= clip.start && source <= clip.end)
             .map(|(clip, start)| start + (source - clip.start) / clip.speed)
+    }
+
+    /// When a voiceover line starts. If that moment was cut, the line waits for
+    /// the next one that was not; it goes when all it spans is gone.
+    pub fn line_start(&self, line: &Line) -> Option<f64> {
+        self.output_spans(line.start, line.start + line.length.max(0.1)).first().map(|span| span.0)
     }
 
     /// The visible parts of a source range, as output ranges.

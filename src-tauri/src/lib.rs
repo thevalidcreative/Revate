@@ -115,6 +115,7 @@ pub fn run() {
             commands::editor::suggest_pace,
             commands::editor::make_captions,
             commands::editor::find_secrets,
+            commands::editor::speak,
             commands::editor::cancel_task,
             commands::editor::add_file,
             commands::editor::list_presets,
