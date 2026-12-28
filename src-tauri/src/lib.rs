@@ -21,6 +21,7 @@ pub mod media;
 pub mod motion;
 pub mod plan;
 pub mod render;
+pub mod scroll;
 pub mod state;
 pub mod target;
 pub mod timeline;
@@ -116,6 +117,7 @@ pub fn run() {
             commands::editor::make_captions,
             commands::editor::find_secrets,
             commands::editor::speak,
+            commands::editor::read_text,
             commands::editor::cancel_task,
             commands::editor::add_file,
             commands::editor::list_presets,
@@ -127,6 +129,7 @@ pub fn run() {
             commands::export::save_picture,
             commands::export::save_captions,
             commands::export::save_guide,
+            commands::export::save_scroll,
             commands::export::save_demo,
             commands::export::show_in_folder,
             commands::projects::open_projects_window,

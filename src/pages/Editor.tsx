@@ -5,6 +5,7 @@ import {
   Pause,
   Play,
   Redo2,
+  ScanText,
   Scissors,
   Trash2,
   Undo2,
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { ExportDialog } from "@/components/editor/ExportDialog";
 import { Inspector } from "@/components/editor/Inspector";
 import { Stage } from "@/components/editor/Stage";
+import { TextDialog } from "@/components/editor/TextDialog";
 import { Timeline } from "@/components/editor/Timeline";
 import type { Selection } from "@/components/editor/Timeline";
 import { AppShell } from "@/components/Layout/AppShell";
@@ -69,6 +71,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
   const [scale, setScale] = useState(1);
   const [levels, setLevels] = useState<number[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [reading, setReading] = useState(false);
   const [picking, setPicking] = useState(false);
   const [cropping, setCropping] = useState<Rect | null>(null);
 
@@ -171,7 +174,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (exporting || isTyping(event.target)) return;
+      if (exporting || reading || isTyping(event.target)) return;
       const key = event.key.toLowerCase();
       const command = event.metaKey || event.ctrlKey;
       const run = (action: () => void) => {
@@ -378,6 +381,18 @@ export default function Editor({ sessionId }: { sessionId: string }) {
                 </Button>
                 <span className="w-14 text-[12px] tabular-nums text-muted-foreground">{clock(duration, true)}</span>
               </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Copy the text in this picture"
+                aria-label="Copy the text in this picture"
+                onClick={() => {
+                  player.pause();
+                  setReading(true);
+                }}
+              >
+                <ScanText />
+              </Button>
               <Button variant="ghost" size="icon" title="Save this frame as a picture" aria-label="Save this frame as a picture" onClick={() => void still()}>
                 <ImageDown />
               </Button>
@@ -473,6 +488,9 @@ export default function Editor({ sessionId }: { sessionId: string }) {
           }}
         />
       </div>
+      {reading && (
+        <TextDialog id={project.id} edit={edit} time={player.time} onClose={() => setReading(false)} />
+      )}
       {exporting && (
         <ExportDialog project={project} edit={edit} name={name} onClose={() => setExporting(false)} />
       )}

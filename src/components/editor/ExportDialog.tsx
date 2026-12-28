@@ -11,6 +11,7 @@ import {
   saveCaptions,
   saveDemo,
   saveGuide,
+  saveScroll,
   showInFolder,
   useAppEvent,
 } from "@/lib/tauri";
@@ -18,7 +19,7 @@ import { clock } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Edit, ExportSettings, ProjectData } from "@/types/app";
 
-type Output = "video" | "vertical" | "square" | "gif" | "guide" | "demo" | "captions";
+type Output = "video" | "vertical" | "square" | "gif" | "guide" | "demo" | "page" | "captions";
 
 const OUTPUTS: { id: Output; label: string; hint: string }[] = [
   { id: "video", label: "Video", hint: "Exactly as in the preview" },
@@ -27,6 +28,7 @@ const OUTPUTS: { id: Output; label: string; hint: string }[] = [
   { id: "gif", label: "GIF", hint: "Small and silent, for docs and chat" },
   { id: "guide", label: "Step-by-step guide", hint: "A web page with a picture per click" },
   { id: "demo", label: "Clickable demo", hint: "A web page people click through themselves" },
+  { id: "page", label: "Scrolling screenshot", hint: "One tall picture of a page you scroll through" },
   { id: "captions", label: "Caption file", hint: "SRT, for YouTube and others" },
 ];
 
@@ -87,6 +89,8 @@ export function ExportDialog({
         return saveGuide(project.id, edit, folder);
       case "demo":
         return saveDemo(project.id, edit, folder);
+      case "page":
+        return saveScroll(project.id, edit, folder);
       case "captions":
         return saveCaptions(project.id, edit, folder);
     }
@@ -121,7 +125,9 @@ export function ExportDialog({
 
   return (
     <div
-      className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-6"
+      // Takes the focus when its background is clicked, so Escape keeps working.
+      tabIndex={-1}
+      className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-6 outline-none"
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape" && !busy) onClose();

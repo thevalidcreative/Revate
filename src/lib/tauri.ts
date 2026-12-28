@@ -81,6 +81,9 @@ export const findSecrets = (
 /** Speak lines aloud into the project; gives a file and length for each. */
 export const speak = (id: string, lines: Pick<Line, "text" | "voice" | "speed">[]) =>
   invoke<{ file: string; length: number }[]>("speak", { id, lines });
+/** The text on screen at a moment of the finished video. */
+export const readText = (id: string, edit: Edit, time: number) =>
+  invoke<string>("read_text", { id, edit, time });
 export const cancelTask = () => invoke<void>("cancel_task");
 /** Copy a file into the project; gives its name there. */
 export const addFile = (
@@ -119,6 +122,8 @@ export const saveCaptions = (id: string, edit: Edit, folder: string) =>
   invoke<string>("save_captions", { id, edit, folder });
 export const saveGuide = (id: string, edit: Edit, folder: string) =>
   invoke<string>("save_guide", { id, edit, folder });
+export const saveScroll = (id: string, edit: Edit, folder: string) =>
+  invoke<string>("save_scroll", { id, edit, folder });
 export const saveDemo = (id: string, edit: Edit, folder: string) =>
   invoke<string>("save_demo", { id, edit, folder });
 export const showInFolder = (path: string) =>

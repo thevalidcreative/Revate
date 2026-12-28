@@ -5,6 +5,7 @@
 
 pub mod activity;
 pub mod person;
+pub mod reader;
 pub mod secrets;
 pub mod speech;
 pub mod voice;

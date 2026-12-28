@@ -164,6 +164,34 @@ pub async fn save_guide(app: AppHandle, id: String, edit: Edit, folder: String) 
     .await
 }
 
+/// Save the page scrolled through in the recording as one tall PNG.
+#[tauri::command]
+pub async fn save_scroll(
+    app: AppHandle,
+    state: State<'_, ExportState>,
+    id: String,
+    edit: Edit,
+    folder: String,
+) -> Result<String, String> {
+    let dir = session_dir(&app, &id)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    *state.cancel.lock().unwrap() = cancel.clone();
+    blocking(move || {
+        let mut last = Instant::now();
+        let picture = crate::scroll::stitch(&screen_file(&dir)?, &edit, &cancel, |value| {
+            if last.elapsed().as_millis() >= 100 {
+                last = Instant::now();
+                let _ = app.emit(PROGRESS_EVENT, serde_json::json!({ "value": value, "secondsLeft": 0 }));
+            }
+        })?;
+        std::fs::create_dir_all(&folder)?;
+        let path = free_path(Path::new(&folder), &format!("{} page", display_name(&edit, &id)), "png");
+        image::save_buffer(&path, &picture.data, picture.width, picture.height, image::ColorType::Rgba8)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 /// Save a web page the viewer clicks through.
 #[tauri::command]
 pub async fn save_demo(app: AppHandle, id: String, edit: Edit, folder: String) -> Result<String, String> {

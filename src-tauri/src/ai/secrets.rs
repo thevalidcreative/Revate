@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use anyhow::{bail, Result};
-use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem};
+use ocrs::{OcrEngine, TextItem};
 use regex::Regex;
 
+use crate::ai::reader;
 use crate::edit::Overlay;
 use crate::media::FrameSource;
 use crate::render::image::Image;
@@ -111,12 +112,8 @@ pub fn sensitive_ranges(line: &str, wanted: Wanted) -> Vec<(usize, usize)> {
 type Area = [f64; 4];
 
 fn read(engine: &OcrEngine, image: &Image, wanted: Wanted) -> Result<Vec<Area>> {
-    let rgb: Vec<u8> = image.data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-    let input = engine.prepare_input(ImageSource::from_bytes(&rgb, (image.width, image.height))?)?;
-    let words = engine.detect_words(&input)?;
-    let lines = engine.find_text_lines(&input, &words);
     let mut areas = Vec::new();
-    for line in engine.recognize_text(&input, &lines)?.iter().flatten() {
+    for line in reader::lines(engine, image)? {
         let text = line.to_string();
         for (from, to) in sensitive_ranges(&text, wanted) {
             let boxes = line.chars().iter().skip(from).take(to - from).map(|c| c.rect);
@@ -172,11 +169,7 @@ pub fn scan(
     cancel: &AtomicBool,
     mut progress: impl FnMut(f64),
 ) -> Result<Vec<Overlay>> {
-    let engine = OcrEngine::new(OcrEngineParams {
-        detection_model: Some(rten::Model::load_file(finder)?),
-        recognition_model: Some(rten::Model::load_file(reader)?),
-        ..Default::default()
-    })?;
+    let engine = reader::open(finder, reader)?;
     let mut frames = FrameSource::open(video, Some(1920), 1.0 / STEP)?;
     let duration = frames.duration();
     let count = (duration / STEP).ceil().max(1.0) as usize;

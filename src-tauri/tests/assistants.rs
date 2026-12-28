@@ -5,7 +5,12 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use revate_lib::ai::{secrets, speech, voice, SPEECH_BALANCED, TEXT_FINDER, TEXT_READER};
+use ocrs::TextItem;
+use revate_lib::ai::{reader, secrets, speech, voice, SPEECH_BALANCED, TEXT_FINDER, TEXT_READER};
+use revate_lib::edit::{Edit, Overlay};
+use revate_lib::media::FrameSource;
+use revate_lib::render::image::Image;
+use revate_lib::scroll::visible;
 
 fn models() -> Option<PathBuf> {
     let folder = std::env::var_os("REVATE_MODELS").map(PathBuf::from);
@@ -113,4 +118,43 @@ fn a_voiceover_says_what_was_typed() {
     assert_eq!(voice::narrate(&dir, &models, requests, &cancel, |_| {}, |_| {}).unwrap(), spoken);
     assert!(started.elapsed().as_millis() < 200);
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn text_in_a_picture_is_read_and_covered_parts_are_not() {
+    let Some(models) = models() else { return };
+    let Some(project) = std::env::var_os("REVATE_DEMO") else { return };
+    let engine = reader::open(&models.join(TEXT_FINDER.file), &models.join(TEXT_READER.file)).unwrap();
+    let mut frames = FrameSource::open(&Path::new(&project).join("raw.mp4"), None, 30.0).unwrap();
+    let frame = frames.at(1.0).unwrap();
+    let read = |edit: &Edit| {
+        let lines = reader::lines(&engine, &visible(frame, edit, 1.0)).unwrap();
+        lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n")
+    };
+    let text = read(&Edit::default());
+    println!("{text}");
+    assert!(text.contains("Customers") && text.contains("live_51"));
+    let hide = Overlay { kind: "blur".into(), end: 9.0, y: 0.45, x: 0.2, width: 0.4, height: 0.08, ..Overlay::default() };
+    let text = read(&Edit { overlays: vec![hide], ..Edit::default() });
+    assert!(text.contains("Customers") && !text.contains("live_51"), "{text}");
+}
+
+/// Set `REVATE_PAGE` to a screenshot of a page of text to see it read.
+#[test]
+fn no_line_of_a_page_is_read_twice() {
+    let (Some(models), Some(page)) = (models(), std::env::var_os("REVATE_PAGE")) else { return };
+    let engine = reader::open(&models.join(TEXT_FINDER.file), &models.join(TEXT_READER.file)).unwrap();
+    let page = image::open(page).unwrap().to_rgba8();
+    let page = Image { width: page.width(), height: page.height(), data: page.into_raw() };
+    let lines = reader::lines(&engine, &page).unwrap();
+    let boxes: Vec<_> = lines.iter().map(|l| l.bounding_rect()).collect();
+    for (i, line) in lines.iter().enumerate() {
+        println!("{line}");
+        for other in &boxes[..i] {
+            let this = boxes[i];
+            let across = this.right().min(other.right()) - this.left().max(other.left());
+            let down = this.bottom().min(other.bottom()) - this.top().max(other.top());
+            assert!(across < 4 || down * 2 < this.height().min(other.height()), "{line} is there twice");
+        }
+    }
 }

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
-use crate::ai::{activity, secrets, speech, voice};
+use crate::ai::{activity, reader, secrets, speech, voice};
 use crate::ai::{ensure, SPEECH_BALANCED, SPEECH_BEST, SPEECH_FAST, TEXT_FINDER, TEXT_READER};
 use crate::audio::mix::{has_sound, mix};
 use crate::capture::session::{CAMERA_FILE, MIC_FILE, SYSTEM_FILE};
@@ -388,6 +388,32 @@ pub async fn speak(
     blocking(move || {
         let download = report(&app, "voiceover", "download");
         voice::narrate(&dir, &models, lines, &cancel, download, report(&app, "voiceover", "work"))
+    })
+    .await
+}
+
+/// The text on screen at `time` in the finished video.
+#[tauri::command]
+pub async fn read_text(
+    app: AppHandle,
+    state: State<'_, EditorState>,
+    id: String,
+    edit: Edit,
+    time: f64,
+) -> Result<String, String> {
+    let dir = session_dir(&app, &id)?;
+    let models = models_dir(&app)?;
+    let cancel = task(&state);
+    blocking(move || {
+        let finder = ensure(&TEXT_FINDER, &models, &cancel, report(&app, "text", "download"))?;
+        let reader = ensure(&TEXT_READER, &models, &cancel, report(&app, "text", "download"))?;
+        report(&app, "text", "work")(0.0);
+        let mut screen = FrameSource::open(&screen_file(&dir)?, None, PREVIEW_FPS)?;
+        let edit = edit.sanitized(screen.duration());
+        let t = crate::timeline::Timeline::new(&edit.clips).to_source(time);
+        let picture = crate::scroll::visible(screen.at(t)?, &edit, t);
+        let lines = reader::lines(&reader::open(&finder, &reader)?, &picture)?;
+        Ok(lines.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n"))
     })
     .await
 }
