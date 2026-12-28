@@ -59,12 +59,14 @@
     "linux": {
       "deb": {
         "depends": [
-          "ffmpeg"
+          "ffmpeg",
+          "libpipewire-0.3-0"
         ]
       },
       "rpm": {
         "depends": [
-          "/usr/bin/ffmpeg"
+          "/usr/bin/ffmpeg",
+          "pipewire-libs"
         ]
       }
     },

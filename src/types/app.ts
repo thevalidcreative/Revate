@@ -30,6 +30,8 @@ export interface SystemCheck {
   platform: string;
   ffmpeg: boolean;
   wayland: boolean;
+  /** False when this Wayland desktop hides clicks from us. */
+  clicks: boolean;
 }
 
 export interface RecordOptions {

@@ -45,6 +45,8 @@ pub struct Trail {
     /// When each window came to the front.
     pub focus: Vec<(f64, String, String)>,
     pub markers: Vec<f64>,
+    /// Clicks could not be seen, so their absence means nothing.
+    pub clicks_unknown: bool,
 }
 
 impl Trail {
@@ -70,7 +72,7 @@ impl Trail {
     }
 
     pub fn build(events: &[InputEvent], meta: &CaptureMeta) -> Self {
-        let mut out = Self::default();
+        let mut out = Self { clicks_unknown: meta.clicks_unknown, ..Self::default() };
         let area = meta.source_rect();
         // Positions outside the recorded area are kept: the pointer should glide
         // off the edge, not vanish at it.
@@ -220,7 +222,7 @@ mod tests {
             primary_scale_factor: 1.0,
             region: None,
             fps: 30,
-            cursor_baked_in: false,
+            cursor_baked_in: false, clicks_unknown: false,
         }
     }
 

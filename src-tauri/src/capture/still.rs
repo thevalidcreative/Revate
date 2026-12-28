@@ -13,7 +13,8 @@ pub fn take(source: &ScreenSource, output: &Path) -> Result<()> {
     let mut reason = String::new();
     for input in candidates(source)? {
         let mut cmd = ffmpeg();
-        cmd.args(["-hide_banner", "-loglevel", "error", "-y"]).args(&input.args);
+        cmd.args(["-hide_banner", "-loglevel", "error", "-y"]);
+        input.attach(&mut cmd);
         if let Some(filter) = &input.filter {
             cmd.args(["-vf", filter]);
         }

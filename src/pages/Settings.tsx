@@ -68,8 +68,8 @@ export default function Settings() {
                 ? "Checking…"
                 : !check.ffmpeg
                   ? "FFmpeg was not found, so recording and exporting will not work."
-                  : check.wayland
-                    ? "Wayland sessions cannot be recorded yet. Use an X11 session."
+                  : !check.clicks
+                    ? "Everything Revate needs is installed. This desktop hides clicks from apps, so zooms follow where the pointer rests. To record clicks too, add your user to the “input” group and log in again. Every app you run can then read the mouse and keyboard."
                     : "Everything Revate needs is installed."}
             </p>
           </Section>

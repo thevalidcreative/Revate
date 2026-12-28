@@ -68,6 +68,8 @@ pub struct SystemCheck {
     pub platform: &'static str,
     pub ffmpeg: bool,
     pub wayland: bool,
+    /// False when clicks cannot be seen on this Wayland desktop.
+    pub clicks: bool,
 }
 
 #[tauri::command]
@@ -77,9 +79,41 @@ pub async fn system_check() -> Result<SystemCheck, String> {
             platform: std::env::consts::OS,
             ffmpeg: ffmpeg::available(),
             wayland: platform::is_wayland(),
+            clicks: clicks_visible(),
         })
     })
     .await
+}
+
+/// Everywhere else clicks come with the pointer.
+fn clicks_visible() -> bool {
+    #[cfg(target_os = "linux")]
+    if platform::is_wayland() {
+        return crate::input::evdev::can_see_clicks();
+    }
+    true
+}
+
+/// Have the desktop ask what to share, on Wayland. The answer is kept for the
+/// next recording or screenshot.
+#[tauri::command]
+pub async fn share_screen(state: State<'_, RecordingState>, window: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if platform::is_wayland() {
+        use crate::capture::portal::Kind;
+        let kind = if window { Kind::Window } else { Kind::Screen };
+        let cast = blocking(move || platform::Cast::ask(kind)).await?;
+        *state.cast.lock().unwrap() = Some(Arc::new(cast));
+    }
+    let _ = (state, window);
+    Ok(())
+}
+
+/// Give the shared screen back without recording it.
+#[tauri::command]
+pub async fn stop_sharing(state: State<'_, RecordingState>) -> Result<(), String> {
+    let cast = state.cast.lock().unwrap().take();
+    blocking(move || Ok(drop(cast))).await
 }
 
 /// What the recorder window asks for.
@@ -136,11 +170,11 @@ pub async fn start_recording(
     let mut phase = state.phase.lock().unwrap();
     match result {
         Ok(active) => {
-            let recorded = active.area;
+            let (recorded, whole_screen) = (active.area, active.whole_screen);
             *phase = Phase::Recording(Box::new(active));
             drop(phase);
             let shortcuts = crate::set_shortcuts(&app, true);
-            show_controls(&app, recorded, shortcuts);
+            show_controls(&app, recorded, shortcuts, whole_screen);
             let _ = app.emit(RECORDING_EVENT, "recording");
             Ok(())
         }
@@ -165,9 +199,17 @@ struct Target {
     bounds: PixelRect,
     full: PixelRect,
     area: PixelRect,
+    cast: Option<Arc<platform::Cast>>,
 }
 
 async fn target(app: &AppHandle, options: &RecordOptions) -> Result<Target, String> {
+    #[cfg(target_os = "linux")]
+    if platform::is_wayland() {
+        let cast = app.state::<RecordingState>().cast.lock().unwrap().take();
+        let cast = cast.ok_or("Choose what to record first")?;
+        let all = PixelRect::new(0, 0, cast.width, cast.height);
+        return Ok(Target { displays: Vec::new(), bounds: all, full: all, area: all, cast: Some(cast) });
+    }
     let displays = list_display_rects(app.clone()).await?;
     let mut display = displays
         .get(options.display_index)
@@ -208,24 +250,64 @@ async fn target(app: &AppHandle, options: &RecordOptions) -> Result<Target, Stri
         Some(rect) => normalize_area(rect, bounds).ok_or("the selected area is too small")?,
         None => full,
     };
-    Ok(Target { displays, bounds, full, area })
+    Ok(Target { displays, bounds, full, area, cast: None })
+}
+
+#[cfg(target_os = "linux")]
+fn shared_pointer(cast: &platform::Cast) -> Option<(f64, f64)> {
+    cast.pointer_position()
+}
+
+#[cfg(target_os = "linux")]
+fn has_pointer(cast: &platform::Cast) -> bool {
+    cast.pointer == crate::capture::portal::Pointer::Separate
+}
+
+#[cfg(target_os = "linux")]
+fn shows_screen(cast: &platform::Cast) -> bool {
+    cast.kind == crate::capture::portal::Kind::Screen
+}
+
+#[cfg(not(target_os = "linux"))]
+fn shows_screen(cast: &platform::Cast) -> bool {
+    match *cast {}
+}
+
+#[cfg(not(target_os = "linux"))]
+fn shared_pointer(cast: &platform::Cast) -> Option<(f64, f64)> {
+    match *cast {}
+}
+
+#[cfg(not(target_os = "linux"))]
+fn has_pointer(cast: &platform::Cast) -> bool {
+    match *cast {}
 }
 
 async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, String> {
-    let Target { displays, bounds, full, area } = target(app, &options).await?;
+    let Target { displays, bounds, full, area, cast } = target(app, &options).await?;
     let fps = options.fps.clamp(10, 120);
     let dir = paths::new_project_dir(app).map_err(|e| e.to_string())?;
     let display_count = displays.len();
     let event_scale = if cfg!(target_os = "macos") { primary_scale(&displays) } else { 1.0 };
-    let pointer = app.cursor_position().ok().map(|p| (p.x / event_scale, p.y / event_scale));
+    let pointer = match &cast {
+        Some(cast) => shared_pointer(cast),
+        None => app.cursor_position().ok().map(|p| (p.x / event_scale, p.y / event_scale)),
+    };
 
+    let whole_screen = cast.as_deref().is_some_and(shows_screen);
     let opened = blocking({
         let dir = dir.clone();
         move || {
             let clock = Arc::new(Clock::start());
             let mut warnings = Vec::new();
             // The trail comes first: whether it works decides who draws the pointer.
-            let tracker = match Tracker::start(&dir, clock.clone(), pointer) {
+            let started = match &cast {
+                Some(cast) if !has_pointer(cast) => Err(anyhow::anyhow!(
+                    "mouse effects are off for this recording because this desktop draws the pointer itself"
+                )),
+                _ => Tracker::start(&dir, clock.clone(), pointer),
+            };
+            let tracker = match started {
                 Ok(tracker) => Some(tracker),
                 Err(error) => {
                     warnings.push(error.to_string());
@@ -241,6 +323,7 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
                     region: (area != bounds).then_some(area),
                     fps,
                     cursor_baked_in: draw_cursor,
+                    clicks_unknown: !clicks_visible(),
                 },
             )?;
             let sources = Sources {
@@ -251,6 +334,7 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
                     area,
                     fps,
                     draw_cursor,
+                    cast,
                 },
                 camera: options.camera,
                 mic: options.mic,
@@ -274,7 +358,7 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
     .await;
     let (take, tracker, notices) = opened?;
     let id = file_name(&dir);
-    Ok(ActiveTake { id, dir, area, take, tracker, banked_ms: 0.0, since: Some(Instant::now()), notices })
+    Ok(ActiveTake { id, dir, area, whole_screen, take, tracker, banked_ms: 0.0, since: Some(Instant::now()), notices })
 }
 
 /// Photograph the chosen part of the screen and open it in the editor.
@@ -301,6 +385,7 @@ pub async fn take_picture(
         area: target.area,
         fps: 30,
         draw_cursor: false,
+        cast: target.cast,
     };
     let taken = blocking({
         let dir = dir.clone();
@@ -519,7 +604,7 @@ fn show_main(app: &AppHandle) {
 /// macOS and Windows leave it out of the video. Linux has no way to ask for
 /// that, so there it moves clear of the recorded area or, when everything is
 /// being recorded, starts minimised.
-fn show_controls(app: &AppHandle, recorded: PixelRect, shortcuts: bool) {
+fn show_controls(app: &AppHandle, recorded: PixelRect, shortcuts: bool, whole_screen: bool) {
     let builder = WebviewWindowBuilder::new(app, CONTROLS_LABEL, WebviewUrl::App("index.html?controls=1".into()))
         .title("Revate — Recording")
         .inner_size(BAR.0, BAR.1)
@@ -551,7 +636,9 @@ fn show_controls(app: &AppHandle, recorded: PixelRect, shortcuts: bool) {
     }
     let _ = window.show();
     // Without the shortcut the bar is the only way to stop, so it stays.
-    if cfg!(target_os = "linux") && clear.is_none() && shortcuts {
+    // Wayland places windows itself, but its own sharing menu can stop, too.
+    let in_the_way = if platform::is_wayland() { whole_screen } else { clear.is_none() && shortcuts };
+    if cfg!(target_os = "linux") && in_the_way {
         let _ = window.minimize();
     }
 }

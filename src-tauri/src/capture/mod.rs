@@ -5,8 +5,14 @@
 //! and stops it safely. [`session`] combines them into a take that can pause.
 
 pub mod camera;
+#[cfg(target_os = "linux")]
+mod cursors;
 pub mod platform;
+#[cfg(target_os = "linux")]
+pub mod portal;
 pub mod process;
 pub mod session;
 pub mod still;
+#[cfg(target_os = "linux")]
+pub mod wayland;
 pub mod windows;

@@ -159,8 +159,9 @@ impl Tracker {
     /// `clock` is the shared origin — the same one the video was started
     /// against — so event timestamps line up with the video's `t = 0`.
     pub fn start(dir: &Path, clock: SharedClock, pointer: Option<(f64, f64)>) -> Result<Self> {
-        if let Err(message) = ensure_listener() {
-            return Err(anyhow!(message));
+        let wayland = crate::capture::platform::is_wayland();
+        if !wayland {
+            ensure_listener().map_err(|message| anyhow!(message))?;
         }
         if slot().lock().unwrap().is_some() {
             return Err(anyhow!("input tracking is already running"));
@@ -185,6 +186,10 @@ impl Tracker {
         if let Some((x, y)) = pointer {
             // A pointer that has not moved yet sends no event, but is on screen.
             record(|t| RawEvent::cursor_move(t, x, y));
+        }
+        #[cfg(target_os = "linux")]
+        if wayland {
+            super::evdev::listen(stop.clone(), handle);
         }
         spawn_watchers(stop.clone());
 
@@ -283,6 +288,16 @@ fn spawn_watchers(stop: Arc<AtomicBool>) {
 /// (wall-clock), so we re-stamp against our clock instead — that is what keeps
 /// the trail on the same timeline as the video.
 fn handle_event(event: rdev::Event) {
+    handle(event.event_type);
+}
+
+/// The pointer moved, as told by the screen being shared.
+#[cfg(target_os = "linux")]
+pub fn pointer_at(x: f64, y: f64) {
+    handle(rdev::EventType::MouseMove { x, y });
+}
+
+fn handle(event: rdev::EventType) {
     // Cheap rejection first, with no lock. Once a take has stopped there is
     // nothing to write, and bailing out here is what stops a live pointer from
     // starving `Tracker::stop` of the writer mutex (see `RECORDING`).
@@ -303,7 +318,7 @@ fn handle_event(event: rdev::Event) {
     }
 
     let now = active.clock.now_ms();
-    let Some(event) = to_raw(event.event_type, active, now) else {
+    let Some(event) = to_raw(event, active, now) else {
         active.dropped += 1;
         return;
     };

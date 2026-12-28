@@ -47,6 +47,7 @@ fn a_real_desktop_is_recorded_with_pause_sound_and_pointer() {
             area: PixelRect::new(0, 0, 1280, 700),
             fps: 30,
             draw_cursor: false,
+            cast: None,
         },
         camera: None,
         mic: None,

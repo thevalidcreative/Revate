@@ -64,6 +64,7 @@ fn the_real_screen_is_recorded_across_a_pause() {
             area: screen,
             fps: 30,
             draw_cursor: true,
+            cast: None,
         },
         camera: None,
         mic: None,

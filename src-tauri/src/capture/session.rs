@@ -160,9 +160,9 @@ impl Take {
                 None => platform::COLOR_FILTER.to_string(),
             };
             let mut cmd = ffmpeg();
-            cmd.args(["-hide_banner", "-loglevel", "error"])
-                .args(&input.args)
-                .args(["-an", "-vf", &filter])
+            cmd.args(["-hide_banner", "-loglevel", "error"]);
+            input.attach(&mut cmd);
+            cmd.args(["-an", "-vf", &filter])
                 .args(platform::capture_encoder(self.sources.screen.fps))
                 .args(platform::COLOR_TAGS);
             match CaptureProcess::start(cmd, &output, self.clock.clone(), Duration::from_secs(8)) {

@@ -38,6 +38,10 @@ export const listWindows = () => invoke<WindowInfo[]>("list_windows");
 
 export const startRecording = (options: RecordOptions) =>
   invoke<void>("start_recording", { options });
+/** On Wayland the desktop itself asks what to share. */
+export const shareScreen = (window: boolean) =>
+  invoke<void>("share_screen", { window });
+export const stopSharing = () => invoke<void>("stop_sharing");
 export const takePicture = (options: RecordOptions) =>
   invoke<void>("take_picture", { options });
 export const togglePrompter = () => invoke<void>("toggle_prompter");

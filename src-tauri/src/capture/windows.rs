@@ -16,6 +16,10 @@ pub struct WindowInfo {
 
 /// Visible windows, front to back, without Revate's own.
 pub fn list() -> Vec<WindowInfo> {
+    // Only old X11 apps would show up.
+    if super::platform::is_wayland() {
+        return Vec::new();
+    }
     let own = std::process::id();
     system::windows()
         .into_iter()
@@ -26,6 +30,9 @@ pub fn list() -> Vec<WindowInfo> {
 
 /// The focused window's app and title.
 pub fn active() -> Option<(String, String)> {
+    if super::platform::is_wayland() {
+        return None;
+    }
     let (pid, window) = system::active()?;
     (pid != std::process::id()).then_some((window.app, window.title))
 }

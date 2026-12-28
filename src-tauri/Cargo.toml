@@ -59,7 +59,10 @@ rten-tensor = "0.28"
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+futures-lite = "2"
+pipewire = "0.10"
 x11rb = { version = "0.13", features = ["xfixes"] }
+zbus = "6"
 
 # Linux asks the window manager itself.
 [target.'cfg(not(target_os = "linux"))'.dependencies]

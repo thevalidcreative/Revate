@@ -66,6 +66,9 @@ pub struct CaptureMeta {
      * stays, and the editor must not draw a second one over it.
      */
     pub cursor_baked_in: bool,
+    /// True when the pointer was followed but its clicks could not be seen.
+    #[serde(default)]
+    pub clicks_unknown: bool,
 }
 
 impl CaptureMeta {
@@ -136,6 +139,7 @@ mod tests {
             region: None,
             fps: 30,
             cursor_baked_in: false,
+            clicks_unknown: false,
         }
     }
 

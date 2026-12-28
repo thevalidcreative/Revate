@@ -30,7 +30,9 @@ import {
   startRecording,
   takePicture,
   togglePrompter,
+  shareScreen,
   stopRecording,
+  stopSharing,
   systemCheck,
   useAppEvent,
 } from "@/lib/tauri";
@@ -114,6 +116,27 @@ export default function Recorder() {
   const available = (devices: Device[], id: string) =>
     devices.some((device) => device.id === id) ? id : null;
 
+  const wayland = check?.wayland ?? false;
+  // The desktop asks what to record first, so the countdown leads straight to it.
+  const countDown = async () => {
+    if (wayland) {
+      setStarting(true);
+      try {
+        await shareScreen(source === "window");
+      } catch (error) {
+        toast.error(String(error));
+        return;
+      } finally {
+        setStarting(false);
+      }
+    }
+    setCounting(choices.countdown);
+  };
+  const cancelCountdown = () => {
+    setCounting(null);
+    if (wayland) void stopSharing().catch(console.error);
+  };
+
   const options = () => ({
     displayIndex: display,
     area: source === "area" ? area : null,
@@ -136,6 +159,7 @@ export default function Recorder() {
   const photograph = async () => {
     setStarting(true);
     try {
+      if (wayland) await shareScreen(source === "window");
       await takePicture(options());
     } catch (error) {
       toast.error(String(error), { duration: 12000 });
@@ -159,12 +183,13 @@ export default function Recorder() {
   }, [counting]);
 
   const chosen = displays.find((d) => d.index === display) ?? displays[0];
-  const blocked = check && (!check.ffmpeg || check.wayland);
+  const blocked = check && !check.ffmpeg;
   const ready =
     !blocked &&
-    displays.length > 0 &&
-    (source !== "window" || windows.some((w) => w.id === windowId)) &&
-    (source !== "area" || area !== null);
+    (wayland ||
+      (displays.length > 0 &&
+        (source !== "window" || windows.some((w) => w.id === windowId)) &&
+        (source !== "area" || area !== null)));
 
   return (
     <AppShell
@@ -193,22 +218,20 @@ export default function Recorder() {
           {blocked && (
             <p role="alert" className="flex gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[12px]">
               <TriangleAlert className="size-4 shrink-0 text-amber-400" />
-              {check.wayland
-                ? "This desktop session uses Wayland, which Revate cannot record yet. Log out and choose an X11 (Xorg) session, then try again."
-                : "FFmpeg is missing. Install it, then restart Revate."}
+              FFmpeg is missing. Install it, then restart Revate.
             </p>
           )}
 
           <section>
             <h1 className="mb-2.5 text-[13px] font-semibold">What to record</h1>
-            <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="What to record">
+            <div className={cn("grid gap-2.5", wayland ? "grid-cols-2" : "grid-cols-3")} role="radiogroup" aria-label="What to record">
               {(
                 [
                   ["display", "Whole screen", Monitor],
                   ["window", "Window", AppWindow],
                   ["area", "Part of the screen", Crop],
                 ] as const
-              ).map(([id, label, Icon]) => (
+              ).filter(([id]) => !wayland || id !== "area").map(([id, label, Icon]) => (
                 <button
                   key={id}
                   type="button"
@@ -231,7 +254,13 @@ export default function Recorder() {
               ))}
             </div>
 
-            <div className="mt-2.5 text-[12px]">
+            {wayland && (
+              <p className="mt-2.5 text-[12px] text-muted-foreground">
+                Your desktop asks which {source === "window" ? "window" : "screen"} when you start.
+                {source === "display" && " To keep only a part of it, crop the video in the editor."}
+              </p>
+            )}
+            {!wayland && <div className="mt-2.5 text-[12px]">
               {source === "display" &&
                 (displays.length > 1 ? (
                   <select
@@ -283,7 +312,7 @@ export default function Recorder() {
                   </Button>
                 </div>
               )}
-            </div>
+            </div>}
           </section>
 
           <section className="flex flex-col gap-2.5">
@@ -320,7 +349,7 @@ export default function Recorder() {
           onClick={() =>
             recording
               ? void stopRecording().catch((e) => toast.error(String(e)))
-              : setCounting(choices.countdown)
+              : void countDown()
           }
           className="h-11 rounded-full bg-[#7C3AED] px-7 text-white hover:bg-[#6D28D9]"
         >
@@ -340,7 +369,9 @@ export default function Recorder() {
         </Button>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Stop from any app with Ctrl/⌘ + Shift + 2
+          {wayland
+            ? "Stop from the recording bar or your desktop’s screen sharing menu"
+            : "Stop from any app with Ctrl/⌘ + Shift + 2"}
         </p>
       </footer>
 
@@ -349,8 +380,8 @@ export default function Recorder() {
           type="button"
           autoFocus
           className="fixed inset-0 z-40 grid place-items-center bg-black/80 outline-none"
-          onClick={() => setCounting(null)}
-          onKeyDown={(event) => event.key === "Escape" && setCounting(null)}
+          onClick={cancelCountdown}
+          onKeyDown={(event) => event.key === "Escape" && cancelCountdown()}
         >
           <span className="text-center">
             <span role="timer" className="block text-[120px] leading-none font-semibold tabular-nums">

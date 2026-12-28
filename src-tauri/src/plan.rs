@@ -3,7 +3,7 @@
 use crate::edit::{Clip, Zoom, CALM};
 use crate::layout::Rect;
 use crate::target::{union, LARGEST};
-use crate::trail::Trail;
+use crate::trail::{Click, Point, Trail};
 
 /// Zoom in this long before the click, so the camera has arrived by then.
 const ZOOM_LEAD: f64 = 0.55;
@@ -33,7 +33,8 @@ pub fn plan_zooms(trail: &Trail, strength: f64, smart: bool, duration: f64) -> V
         framed: bool,
     }
     let mut groups: Vec<Group> = Vec::new();
-    for click in trail.clicks.iter().filter(|c| c.t > 0.3 && c.t < duration - 0.7) {
+    let guessed = if trail.clicks_unknown { rests(trail) } else { Vec::new() };
+    for click in trail.clicks.iter().chain(&guessed).filter(|c| c.t > 0.3 && c.t < duration - 0.7) {
         let target = click.target.filter(|_| smart);
         let point = Rect { x: click.x - POINT, y: click.y - POINT, w: 2.0 * POINT, h: 2.0 * POINT };
         if let Some(group) = groups.last_mut() {
@@ -90,6 +91,36 @@ pub fn plan_zooms(trail: &Trail, strength: f64, smart: bool, duration: f64) -> V
     }
     zooms.retain(|z| z.end - z.start > 0.2);
     zooms
+}
+
+/// Where the pointer went and stayed a moment, which is nearly always where it
+/// clicked.
+fn rests(trail: &Trail) -> Vec<Click> {
+    const STILL: f64 = 0.012;
+    const STAY: f64 = 0.45;
+    const TRAVEL: f64 = 0.08;
+    let mut out: Vec<Click> = Vec::new();
+    let Some(mut from) = trail.moves.first().copied() else { return out };
+    let mut left = from;
+    let end = trail.moves.last().map_or(0.0, |p| p.t) + STAY;
+    for point in &trail.moves {
+        if (point.x - from.x).hypot(point.y - from.y) <= STILL {
+            continue;
+        }
+        settle(&mut out, from, point.t, &mut left, STAY, TRAVEL);
+        from = *point;
+    }
+    settle(&mut out, from, end, &mut left, STAY, TRAVEL);
+    out
+}
+
+/// Note a stay at `at` until `until`, if it was long and far from the last one.
+fn settle(out: &mut Vec<Click>, at: Point, until: f64, left: &mut Point, stay: f64, travel: f64) {
+    let inside = (0.0..=1.0).contains(&at.x) && (0.0..=1.0).contains(&at.y);
+    if inside && until - at.t >= stay && (at.x - left.x).hypot(at.y - left.y) >= travel {
+        out.push(Click { t: at.t, up: at.t + 0.1, x: at.x, y: at.y, target: None });
+        *left = at;
+    }
 }
 
 /// Seconds per step of the pacing analysis.
@@ -190,7 +221,6 @@ pub fn plan_pace(trail: &Trail, activity: &Activity, duration: f64) -> Vec<Clip>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trail::{Click, Point};
 
     fn click(t: f64, x: f64, y: f64) -> Click {
         Click { t, up: t + 0.1, x, y, target: None }
@@ -215,6 +245,19 @@ mod tests {
         assert!(1.0 / zoom.level > 0.5 && zoom.level > 1.5);
         let plain = &plan_zooms(&trail, 1.0, false, 20.0)[0];
         assert!((plain.x - 0.35).abs() < 1e-9);
+    }
+
+    #[test]
+    fn unseen_clicks_are_guessed_from_where_the_pointer_stays() {
+        let along = |t: f64| Point { t, x: 0.1 + 0.4 * (t.min(1.0)), y: 0.5 };
+        let mut moves: Vec<Point> = (0..=60).map(|i| along(i as f64 / 60.0)).collect();
+        moves.push(Point { t: 5.0, x: 0.52, y: 0.5 });
+        let mut trail = Trail { moves, ..Trail::default() };
+        assert!(plan_zooms(&trail, 1.0, true, 20.0).is_empty());
+        trail.clicks_unknown = true;
+        let zooms = plan_zooms(&trail, 1.0, true, 20.0);
+        assert_eq!(zooms.len(), 1);
+        assert!((zooms[0].x - 0.5).abs() < 0.02 && zooms[0].start < 1.0);
     }
 
     #[test]

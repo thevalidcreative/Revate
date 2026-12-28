@@ -19,6 +19,8 @@ pub struct ActiveTake {
     pub since: Option<Instant>,
     /// The recorded part of the desktop, in physical pixels.
     pub area: crate::utils::capture_meta::PixelRect,
+    /// A whole screen shared on Wayland, which shows our own windows too.
+    pub whole_screen: bool,
     pub notices: Vec<String>,
 }
 
@@ -41,6 +43,8 @@ pub enum Phase {
 #[derive(Default)]
 pub struct RecordingState {
     pub phase: Mutex<Phase>,
+    /// The screen or window chosen for the next recording, on Wayland.
+    pub cast: Mutex<Option<std::sync::Arc<crate::capture::platform::Cast>>>,
     /// Labels of the per-monitor overlay windows, in display order.
     pub picker_windows: Mutex<Vec<String>>,
     /// Index (into `available_monitors`) of the display the user picked.

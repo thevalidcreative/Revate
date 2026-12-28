@@ -12,10 +12,22 @@ pub const SHAPES: [&str; 9] = [
 #[cfg(target_os = "linux")]
 pub struct ShapeProbe(Option<x11rb::rust_connection::RustConnection>);
 
+/// What the screen being shared last said, on Wayland.
+#[cfg(target_os = "linux")]
+static SHARED: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "linux")]
+pub fn set(shape: &'static str) {
+    *SHARED.lock().unwrap() = Some(shape);
+}
+
 #[cfg(target_os = "linux")]
 impl ShapeProbe {
     pub fn new() -> Self {
         use x11rb::protocol::xfixes::ConnectionExt;
+        if crate::capture::platform::is_wayland() {
+            return Self(None);
+        }
         let connection = x11rb::connect(None).ok().map(|(c, _)| c).filter(|c| {
             c.xfixes_query_version(5, 0).is_ok_and(|cookie| cookie.reply().is_ok())
         });
@@ -24,7 +36,8 @@ impl ShapeProbe {
 
     pub fn current(&mut self) -> Option<&'static str> {
         use x11rb::protocol::xfixes::ConnectionExt;
-        let reply = self.0.as_ref()?.xfixes_get_cursor_image_and_name().ok()?.reply().ok()?;
+        let Some(connection) = &self.0 else { return *SHARED.lock().unwrap() };
+        let reply = connection.xfixes_get_cursor_image_and_name().ok()?.reply().ok()?;
         // Themes that do not name their cursors leave this empty.
         Some(from_x11_name(&String::from_utf8_lossy(&reply.name)))
     }
@@ -32,7 +45,7 @@ impl ShapeProbe {
 
 /// Map an X cursor-theme name onto a shape.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn from_x11_name(name: &str) -> &'static str {
+pub fn from_x11_name(name: &str) -> &'static str {
     match name {
         "pointer" | "hand" | "hand1" | "hand2" | "pointing_hand" => "hand",
         "text" | "xterm" | "ibeam" | "vertical-text" => "text",

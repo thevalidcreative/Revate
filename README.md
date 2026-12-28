@@ -56,14 +56,18 @@ Recordings never leave your computer. Revate goes online only to download a capt
 
 ## Known limits
 
-- Linux needs an X11 session. Wayland cannot be recorded yet.
+- On Linux both X11 and Wayland work. On Wayland the desktop asks what to share each time, and:
+  - Windows are recorded on their own, even when covered. To keep part of a screen, crop it in the editor.
+  - Clicks are hidden from apps, so zooms follow where the pointer rests. To record clicks and shortcuts too, add your user to the `input` group (`sudo usermod -aG input $USER`) and log in again. Every app you run can then read the mouse and keyboard.
+  - Stop from the recording bar or the desktop's screen sharing menu; `Ctrl+Shift+2` does not reach Revate there.
+  - Desktops that can only draw the pointer into the picture, such as Sway, record without pointer effects.
 - "Window" records the place where the window is when you start, so keep it still and in front.
 - On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised. The teleprompter shows up too if it is over the part you record.
 - The cursor only changes shape over links and text on Windows and Linux.
 
 ## Build it yourself
 
-You need [Node.js](https://nodejs.org) 22, [pnpm](https://pnpm.io), [Rust](https://rustup.rs), CMake and Clang, plus [Tauri's system packages](https://v2.tauri.app/start/prerequisites/). On Linux also install `ffmpeg`, `libasound2-dev` and `libpulse-dev`.
+You need [Node.js](https://nodejs.org) 22, [pnpm](https://pnpm.io), [Rust](https://rustup.rs), CMake and Clang, plus [Tauri's system packages](https://v2.tauri.app/start/prerequisites/). On Linux also install `ffmpeg`, `libasound2-dev`, `libpulse-dev` and `libpipewire-0.3-dev`.
 
 ```bash
 pnpm install

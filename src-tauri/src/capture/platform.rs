@@ -4,15 +4,24 @@
 //! * Windows: Desktop Duplication (`ddagrab`, GPU, up to the display's rate) when
 //!   there is one display, else GDI, which addresses the whole virtual desktop
 //!   and so cannot pick the wrong monitor.
-//! * Linux: X11 (`x11grab`). Wayland does not let an app read the screen this
-//!   way, so it is reported clearly instead of recording a black frame.
+//! * Linux: X11 (`x11grab`), or pictures from the desktop itself on Wayland
+//!   (see [`super::wayland`]).
 //!
 //! [`candidates`] returns inputs in order of preference; the caller moves on to
 //! the next one when a capture dies during start-up.
 
+use std::sync::Arc;
+
 use anyhow::{bail, Result};
 
 use crate::utils::capture_meta::PixelRect;
+
+#[cfg(target_os = "linux")]
+pub use super::wayland::Cast;
+/// Only Linux needs a desktop to share its screen.
+#[cfg(not(target_os = "linux"))]
+#[derive(Debug)]
+pub enum Cast {}
 
 /// What to record.
 #[derive(Debug, Clone)]
@@ -25,6 +34,8 @@ pub struct ScreenSource {
     pub fps: u32,
     /// Let the OS draw the pointer into the frames.
     pub draw_cursor: bool,
+    /// The screen or window being shared, on Wayland.
+    pub cast: Option<Arc<Cast>>,
 }
 
 impl ScreenSource {
@@ -45,6 +56,40 @@ pub struct GrabInput {
     pub name: &'static str,
     pub args: Vec<String>,
     pub filter: Option<String>,
+    /// Pictures for FFmpeg to read from file descriptor 3.
+    #[cfg(unix)]
+    pub pictures: Option<Arc<std::os::fd::OwnedFd>>,
+}
+
+impl GrabInput {
+    fn new(name: &'static str, args: Vec<String>, filter: Option<String>) -> Self {
+        Self {
+            name,
+            args,
+            filter,
+            #[cfg(unix)]
+            pictures: None,
+        }
+    }
+
+    /// Make a command read this input. Keep `self` until the command has started,
+    /// and no longer, or the pictures never end.
+    pub fn attach(&self, cmd: &mut std::process::Command) {
+        #[cfg(target_os = "linux")]
+        if let Some(pictures) = &self.pictures {
+            use std::os::fd::AsRawFd;
+            use std::os::unix::process::CommandExt;
+            let from = pictures.as_raw_fd();
+            // Only calls that are safe between fork and exec.
+            unsafe {
+                cmd.pre_exec(move || {
+                    let done = if from == 3 { libc::fcntl(3, libc::F_SETFD, 0) } else { libc::dup2(from, 3) };
+                    if done < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+                });
+            }
+        }
+        cmd.args(&self.args);
+    }
 }
 
 fn strings(args: &[&str]) -> Vec<String> {
@@ -77,7 +122,7 @@ pub fn candidates(source: &ScreenSource) -> Result<Vec<GrabInput>> {
         let (x, y) = source.local();
         format!("crop={}:{}:{x}:{y}", source.area.width, source.area.height)
     });
-    Ok(vec![GrabInput { name: "avfoundation", args, filter }])
+    Ok(vec![GrabInput::new("avfoundation", args, filter)])
 }
 
 #[cfg(target_os = "windows")]
@@ -93,11 +138,7 @@ pub fn candidates(source: &ScreenSource) -> Result<Vec<GrabInput>> {
             "ddagrab=output_idx=0:framerate={}:draw_mouse={cursor}:offset_x={x}:offset_y={y}:video_size={}x{}",
             source.fps, source.area.width, source.area.height
         ));
-        out.push(GrabInput {
-            name: "ddagrab",
-            args,
-            filter: Some("hwdownload,format=bgra".into()),
-        });
+        out.push(GrabInput::new("ddagrab", args, Some("hwdownload,format=bgra".into())));
     }
     let mut args = strings(&["-f", "gdigrab", "-draw_mouse", cursor, "-framerate"]);
     args.push(source.fps.to_string());
@@ -106,18 +147,27 @@ pub fn candidates(source: &ScreenSource) -> Result<Vec<GrabInput>> {
     args.push("-video_size".into());
     args.push(format!("{}x{}", source.area.width, source.area.height));
     args.extend(strings(&["-i", "desktop"]));
-    out.push(GrabInput { name: "gdigrab", args, filter: None });
+    out.push(GrabInput::new("gdigrab", args, None));
     let _ = source.is_full();
     Ok(out)
 }
 
 #[cfg(target_os = "linux")]
 pub fn candidates(source: &ScreenSource) -> Result<Vec<GrabInput>> {
+    if let Some(cast) = &source.cast {
+        // Stamped on arrival, so a slow moment does not stretch the video.
+        let mut args = strings(&["-use_wallclock_as_timestamps", "1", "-thread_queue_size", "4"]);
+        args.extend(strings(&["-f", "rawvideo", "-pixel_format", cast.format(), "-framerate"]));
+        args.push(source.fps.to_string());
+        args.push("-video_size".into());
+        args.push(format!("{}x{}", cast.width, cast.height));
+        args.extend(strings(&["-i", "pipe:3"]));
+        let mut input = GrabInput::new("pipewire", args, None);
+        input.pictures = Some(Arc::new(cast.feed(source.fps)?));
+        return Ok(vec![input]);
+    }
     if is_wayland() {
-        bail!(
-            "This desktop session uses Wayland, which Revate cannot record yet. \
-             Log out, choose the \"Xorg\" or \"X11\" session on the login screen, and try again."
-        );
+        bail!("nothing was chosen to record");
     }
     let Some(display) = std::env::var("DISPLAY").ok().filter(|d| !d.is_empty()) else {
         bail!("no X11 display was found (DISPLAY is not set)");
@@ -131,7 +181,7 @@ pub fn candidates(source: &ScreenSource) -> Result<Vec<GrabInput>> {
     args.push(format!("{}x{}", source.area.width, source.area.height));
     args.push("-i".into());
     args.push(format!("{display}+{},{}", source.area.x, source.area.y));
-    Ok(vec![GrabInput { name: "x11grab", args, filter: None }])
+    Ok(vec![GrabInput::new("x11grab", args, None)])
 }
 
 /// True in a Wayland session, where X11 capture only sees XWayland windows.

@@ -42,6 +42,10 @@ const SHORTCUTS: [(&str, &str); 3] = [
 /// Turn the shortcuts on for the length of a recording only, so they never take
 /// keys away from other apps the rest of the time. True when all of them work.
 pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) -> bool {
+    // Registering would seem to work, but only old X11 apps would trigger them.
+    if capture::platform::is_wayland() {
+        return false;
+    }
     let shortcuts = app.global_shortcut();
     let mut all = true;
     for (keys, event) in SHORTCUTS {
@@ -93,6 +97,8 @@ pub fn run() {
             commands::recording::list_cameras,
             commands::recording::list_windows,
             commands::recording::start_recording,
+            commands::recording::share_screen,
+            commands::recording::stop_sharing,
             commands::recording::recording_status,
             commands::recording::toggle_pause,
             commands::recording::mark_moment,
