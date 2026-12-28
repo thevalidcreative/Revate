@@ -78,7 +78,7 @@ pub struct Renderer {
 pub fn active_zooms(edit: &Edit, trail: &Trail, duration: f64) -> Vec<Zoom> {
     match (edit.zoom.enabled, edit.zoom.auto) {
         (false, _) => Vec::new(),
-        (true, true) => plan_zooms(trail, edit.zoom.strength, duration),
+        (true, true) => plan_zooms(trail, edit.zoom.strength, edit.zoom.smart, duration),
         (true, false) => edit.zoom.items.clone(),
     }
 }
@@ -998,7 +998,7 @@ mod tests {
     fn trail() -> Trail {
         Trail {
             moves: vec![Point { t: 0.0, x: 0.2, y: 0.2 }, Point { t: 1.0, x: 0.5, y: 0.5 }],
-            clicks: vec![Click { t: 1.0, up: 1.1, x: 0.5, y: 0.5 }],
+            clicks: vec![Click { t: 1.0, up: 1.1, x: 0.5, y: 0.5, target: None }],
             ..Trail::default()
         }
     }

@@ -22,6 +22,7 @@ pub mod motion;
 pub mod plan;
 pub mod render;
 pub mod state;
+pub mod target;
 pub mod timeline;
 pub mod trail;
 pub mod utils;
@@ -101,6 +102,7 @@ pub fn run() {
             commands::recording::toggle_prompter,
             commands::editor::open_project,
             commands::editor::set_edit,
+            commands::editor::look_at_clicks,
             commands::editor::preview_frame,
             commands::editor::preview_sound,
             commands::editor::waveform,

@@ -177,6 +177,22 @@ async fn with_preview<T: Send + 'static>(
     .await
 }
 
+/// Look at what each click was on. Returns whether zooms may have changed, in
+/// which case the edit needs applying again.
+#[tauri::command]
+pub async fn look_at_clicks(app: AppHandle, state: State<'_, EditorState>, id: String) -> Result<bool, String> {
+    let dir = session_dir(&app, &id)?;
+    let folder = dir.clone();
+    if !blocking(move || crate::target::ensure(&folder)).await? {
+        return Ok(false);
+    }
+    with_preview(&state, id, move |preview| {
+        preview.trail = Trail::load(&dir);
+        Ok(true)
+    })
+    .await
+}
+
 /// Make the preview use an edit, and save it unless it is only a trial.
 #[tauri::command]
 pub async fn set_edit(state: State<'_, EditorState>, id: String, edit: Edit, save: bool) -> Result<EditResult, String> {

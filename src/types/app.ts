@@ -66,6 +66,8 @@ export interface Zoom {
   x: number;
   y: number;
   instant: boolean;
+  /** How far the pointer may stray from the middle before the view follows. */
+  calm: number;
 }
 
 /** A stretch with another arrangement of recording and webcam. */
@@ -121,6 +123,7 @@ export interface Edit {
   zoom: {
     enabled: boolean;
     auto: boolean;
+    smart: boolean;
     strength: number;
     speed: number;
     motionBlur: number;

@@ -50,6 +50,9 @@ export const cancelRecording = () => invoke<void>("cancel_recording");
 
 export const openProject = (id: string, previewSize: number) =>
   invoke<ProjectData>("open_project", { id, previewSize });
+/** True when automatic zooms may have changed. */
+export const lookAtClicks = (id: string) =>
+  invoke<boolean>("look_at_clicks", { id });
 /** `save: false` only tries the edit out in the preview. */
 export const setEdit = (id: string, edit: Edit, save = true) =>
   invoke<EditResult>("set_edit", { id, edit, save });

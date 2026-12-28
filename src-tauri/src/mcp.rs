@@ -182,7 +182,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>> {
             let info = crate::utils::ffprobe::probe(&video)?;
             let duration = info.duration_ms as f64 / 1000.0;
             let edit = Edit::load(&dir).sanitized(duration);
-            let trail = Trail::load(&dir);
+            let trail = Trail::complete(&dir);
             let about = json!({
                 "recordingSeconds": duration,
                 "finishedSeconds": crate::timeline::Timeline::new(&edit.clips).duration(),
@@ -213,7 +213,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>> {
             let size = (screen.info.width, screen.info.height);
             let duration = screen.duration();
             let edit = Edit::load(&dir).sanitized(duration);
-            let mut renderer = Renderer::new(&dir, edit, Trail::load(&dir), size, duration, Some(540), 30.0);
+            let mut renderer = Renderer::new(&dir, edit, Trail::complete(&dir), size, duration, Some(540), 30.0);
             let seconds = args["seconds"].as_f64().context("`seconds` is missing")?;
             let time = seconds.clamp(0.0, (renderer.duration() - 0.001).max(0.0));
             let frame = renderer.frame(time, &mut screen, camera.as_mut())?;

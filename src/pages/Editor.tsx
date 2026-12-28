@@ -145,6 +145,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
       x: 0.5,
       y: 0.5,
       instant: false,
+      calm: 0.24,
     };
     changeZooms((items) => {
       items.push(zoom);

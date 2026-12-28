@@ -7,7 +7,7 @@
 //! lag behind; this has no delay at all, and the window closes around every
 //! click so the drawn pointer is exactly on target when the button goes down.
 
-use crate::edit::{Edit, Zoom};
+use crate::edit::{Edit, Zoom, CALM};
 use crate::layout::Layout;
 use crate::timeline::Timeline;
 use crate::trail::Trail;
@@ -141,8 +141,9 @@ impl Motion {
             if let (true, Some((x, y))) = (follow, pointer) {
                 // Only chase the pointer once it leaves the calm middle part.
                 let (px, py) = layout.place(x, y);
-                let calm_x = layout.width as f64 / level * 0.24;
-                let calm_y = layout.height as f64 / level * 0.24;
+                let calm = active.map_or(CALM, |a| zooms[a].calm);
+                let calm_x = layout.width as f64 / level * calm;
+                let calm_y = layout.height as f64 / level * calm;
                 focus.0 = focus.0.clamp(px - calm_x, px + calm_x);
                 focus.1 = focus.1.clamp(py - calm_y, py + calm_y);
             }
@@ -218,7 +219,7 @@ mod tests {
             moves: (0..100)
                 .map(|i| Point { t: i as f64 / 60.0, x: i as f64 / 100.0, y: if i % 2 == 0 { 0.5 } else { 0.51 } })
                 .collect(),
-            clicks: vec![Click { t: 1.0, up: 1.1, x: 0.6, y: 0.5 }],
+            clicks: vec![Click { t: 1.0, up: 1.1, x: 0.6, y: 0.5, target: None }],
             ..Trail::default()
         }
     }

@@ -1,6 +1,8 @@
 //! Turning the trail into an edit: where to zoom, and what to speed up.
 
-use crate::edit::{Clip, Zoom};
+use crate::edit::{Clip, Zoom, CALM};
+use crate::layout::Rect;
+use crate::target::{union, LARGEST};
 use crate::trail::Trail;
 
 /// Zoom in this long before the click, so the camera has arrived by then.
@@ -8,24 +10,32 @@ const ZOOM_LEAD: f64 = 0.55;
 const ZOOM_TAIL: f64 = 1.4;
 /// Clicks this close in time belong to one zoom, if one view can hold them.
 const GROUP_SECONDS: f64 = 3.0;
-const GROUP_EXTENT: f64 = 0.5;
+/// Room around a click when nobody knows what was clicked.
+const POINT: f64 = 0.07;
+/// How much of the view the framed thing takes up.
+const FILL: f64 = 0.88;
+/// With the whole thing in view, only a pointer near the edge moves it.
+const FRAMED_CALM: f64 = 0.42;
 /// Zooming out and straight back in is tiring; stay in and pan instead.
 const MIN_REST: f64 = 1.0;
 
 /// Plan zooms that frame what the user worked on.
 ///
 /// Clicks near each other in time and place become one zoom, sized so that all
-/// of them fit; typing keeps it open. The very last click is normally the one on
-/// the stop button, so nothing zooms for it.
-pub fn plan_zooms(trail: &Trail, strength: f64, duration: f64) -> Vec<Zoom> {
+/// of them fit; typing keeps it open. With `smart`, what was clicked is framed
+/// as a whole. The very last click is normally the one on the stop button, so
+/// nothing zooms for it.
+pub fn plan_zooms(trail: &Trail, strength: f64, smart: bool, duration: f64) -> Vec<Zoom> {
     struct Group {
         first: f64,
         last: f64,
-        x: (f64, f64),
-        y: (f64, f64),
+        area: Rect,
+        framed: bool,
     }
     let mut groups: Vec<Group> = Vec::new();
     for click in trail.clicks.iter().filter(|c| c.t > 0.3 && c.t < duration - 0.7) {
+        let target = click.target.filter(|_| smart);
+        let point = Rect { x: click.x - POINT, y: click.y - POINT, w: 2.0 * POINT, h: 2.0 * POINT };
         if let Some(group) = groups.last_mut() {
             // Typing after a click still belongs to that click.
             for key in &trail.keys {
@@ -33,19 +43,21 @@ pub fn plan_zooms(trail: &Trail, strength: f64, duration: f64) -> Vec<Zoom> {
                     group.last = *key;
                 }
             }
-            let x = (group.x.0.min(click.x), group.x.1.max(click.x));
-            let y = (group.y.0.min(click.y), group.y.1.max(click.y));
-            let fits = x.1 - x.0 <= GROUP_EXTENT && y.1 - y.0 <= GROUP_EXTENT;
-            if click.t - group.last <= GROUP_SECONDS && fits {
-                (group.x, group.y, group.last) = (x, y, click.up.max(click.t));
+            // Rather show two clicks together roughly than bounce between them.
+            let areas = [target.unwrap_or(point), point].map(|area| union(group.area, area));
+            let together = areas.into_iter().find(|a| a.w <= LARGEST && a.h <= LARGEST);
+            if let (true, Some(area)) = (click.t - group.last <= GROUP_SECONDS, together) {
+                group.area = area;
+                group.last = click.up.max(click.t);
+                group.framed |= target.is_some();
                 continue;
             }
         }
         groups.push(Group {
             first: click.t,
             last: click.up,
-            x: (click.x, click.x),
-            y: (click.y, click.y),
+            area: target.unwrap_or(point),
+            framed: target.is_some(),
         });
     }
     if let Some(group) = groups.last_mut() {
@@ -58,8 +70,7 @@ pub fn plan_zooms(trail: &Trail, strength: f64, duration: f64) -> Vec<Zoom> {
 
     let mut zooms: Vec<Zoom> = Vec::new();
     for group in groups {
-        let extent = (group.x.1 - group.x.0).max(group.y.1 - group.y.0);
-        let level = (0.62 / extent.max(0.01)).clamp(1.35, 1.9);
+        let level = (FILL / group.area.w.max(group.area.h).max(0.01)).clamp(1.35, 1.9);
         let start = (group.first - ZOOM_LEAD).max(0.0);
         if let Some(previous) = zooms.last_mut() {
             if start - previous.end < MIN_REST {
@@ -71,9 +82,10 @@ pub fn plan_zooms(trail: &Trail, strength: f64, duration: f64) -> Vec<Zoom> {
             end: (group.last + ZOOM_TAIL).min(duration),
             level: (1.0 + (level - 1.0) * strength).clamp(1.0, 5.0),
             follow: true,
-            x: (group.x.0 + group.x.1) / 2.0,
-            y: (group.y.0 + group.y.1) / 2.0,
+            x: group.area.x + group.area.w / 2.0,
+            y: group.area.y + group.area.h / 2.0,
             instant: false,
+            calm: if group.framed { FRAMED_CALM } else { CALM },
         });
     }
     zooms.retain(|z| z.end - z.start > 0.2);
@@ -181,22 +193,34 @@ mod tests {
     use crate::trail::{Click, Point};
 
     fn click(t: f64, x: f64, y: f64) -> Click {
-        Click { t, up: t + 0.1, x, y }
+        Click { t, up: t + 0.1, x, y, target: None }
     }
 
     #[test]
     fn nearby_clicks_share_a_zoom_that_fits_them() {
         let trail = Trail { clicks: vec![click(2.0, 0.2, 0.2), click(3.0, 0.5, 0.3)], ..Trail::default() };
-        let zooms = plan_zooms(&trail, 1.0, 20.0);
+        let zooms = plan_zooms(&trail, 1.0, true, 20.0);
         assert_eq!(zooms.len(), 1);
         assert!(1.0 / zooms[0].level > 0.3, "both clicks must fit");
         assert!(zooms[0].start < 2.0 && zooms[0].end > 4.0);
     }
 
     #[test]
+    fn what_was_clicked_is_framed_whole() {
+        let dialog = Rect { x: 0.3, y: 0.2, w: 0.5, h: 0.4 };
+        let trail =
+            Trail { clicks: vec![Click { target: Some(dialog), ..click(2.0, 0.35, 0.25) }], ..Trail::default() };
+        let zoom = &plan_zooms(&trail, 1.0, true, 20.0)[0];
+        assert!((zoom.x - 0.55).abs() < 1e-9 && (zoom.y - 0.4).abs() < 1e-9);
+        assert!(1.0 / zoom.level > 0.5 && zoom.level > 1.5);
+        let plain = &plan_zooms(&trail, 1.0, false, 20.0)[0];
+        assert!((plain.x - 0.35).abs() < 1e-9);
+    }
+
+    #[test]
     fn distant_clicks_pan_instead_of_bouncing_out() {
         let trail = Trail { clicks: vec![click(2.0, 0.1, 0.1), click(3.5, 0.9, 0.9)], ..Trail::default() };
-        let zooms = plan_zooms(&trail, 1.0, 20.0);
+        let zooms = plan_zooms(&trail, 1.0, true, 20.0);
         assert_eq!(zooms.len(), 2);
         assert_eq!(zooms[0].end, zooms[1].start);
     }
@@ -204,7 +228,7 @@ mod tests {
     #[test]
     fn the_stop_click_does_not_zoom() {
         let trail = Trail { clicks: vec![click(9.8, 0.5, 0.9)], ..Trail::default() };
-        assert!(plan_zooms(&trail, 1.0, 10.0).is_empty());
+        assert!(plan_zooms(&trail, 1.0, true, 10.0).is_empty());
     }
 
     #[test]
@@ -214,7 +238,7 @@ mod tests {
             keys: (0..20).map(|i| 2.5 + i as f64 * 0.3).collect(),
             ..Trail::default()
         };
-        assert!(plan_zooms(&trail, 1.0, 20.0)[0].end > 8.0);
+        assert!(plan_zooms(&trail, 1.0, true, 20.0)[0].end > 8.0);
     }
 
     #[test]

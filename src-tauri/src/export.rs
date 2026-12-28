@@ -103,7 +103,7 @@ fn render(
     let mut camera = (edit.uses_camera() && camera_file.exists())
         .then(|| FrameSource::open(&camera_file, Some(1280), 30.0))
         .transpose()?;
-    let trail = Trail::load(dir);
+    let trail = Trail::complete(dir);
     let mut renderer = Renderer::new(
         dir,
         edit.clone(),

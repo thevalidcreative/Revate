@@ -14,6 +14,7 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 
 **Polish**
 - Automatic zooms planned from your clicks and typing, or placed by hand
+- Smart zooms that frame the whole button, form or menu you clicked, not just the pointer
 - A redrawn cursor in five styles, with smoothing, motion blur, a press animation and a spotlight
 - Ring, pulse and burst click effects, keyboard shortcut badges, click and typing sounds
 - Gradients, colours or your own picture behind the recording, with padding, rounded corners, shadow and border
@@ -94,6 +95,7 @@ cd src-tauri && cargo test
 | `src-tauri/src/capture`, `audio`, `input` | Recording the screen, sound and pointer |
 | `src-tauri/src/edit.rs` | The edit: one JSON file next to each recording |
 | `src-tauri/src/plan.rs`, `motion.rs`, `timeline.rs` | Working out zooms, movement and cuts |
+| `src-tauri/src/target.rs` | Finding the button, field or panel under a click |
 | `src-tauri/src/render`, `export.rs` | Drawing frames and writing files |
 | `src-tauri/src/ai` | Captions and finding private details, on the device |
 

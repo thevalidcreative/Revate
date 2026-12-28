@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::events::reader::read_session_events;
 use crate::input::event::{InputEvent, InputEventKind};
+use crate::layout::Rect;
 use crate::utils::capture_meta::{read_capture_meta, CaptureMeta};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,6 +22,8 @@ pub struct Click {
     pub up: f64,
     pub x: f64,
     pub y: f64,
+    /// What was clicked, once somebody has looked.
+    pub target: Option<Rect>,
 }
 
 /// A shortcut such as `Ctrl + C`.
@@ -47,9 +50,23 @@ pub struct Trail {
 impl Trail {
     pub fn load(dir: &Path) -> Self {
         match read_capture_meta(dir) {
-            Some(meta) if !meta.cursor_baked_in => Self::build(&read_session_events(dir).events, &meta),
+            Some(meta) if !meta.cursor_baked_in => {
+                let mut out = Self::build(&read_session_events(dir).events, &meta);
+                if let Some(targets) = crate::target::load(dir, out.clicks.len()) {
+                    out.clicks.iter_mut().zip(targets).for_each(|(click, target)| click.target = target);
+                }
+                out
+            }
             _ => Self::default(),
         }
+    }
+
+    /// Like [`Trail::load`], looking at what was clicked first if needed.
+    pub fn complete(dir: &Path) -> Self {
+        if let Err(error) = crate::target::ensure(dir) {
+            eprintln!("[target] what was clicked is not known: {error:#}");
+        }
+        Self::load(dir)
     }
 
     pub fn build(events: &[InputEvent], meta: &CaptureMeta) -> Self {
@@ -75,7 +92,7 @@ impl Trail {
                 InputEventKind::MouseDown { at, .. } => {
                     let (x, y) = place(at.x, at.y);
                     if inside(x, y) {
-                        out.clicks.push(Click { t, up: t + 0.12, x, y });
+                        out.clicks.push(Click { t, up: t + 0.12, x, y, target: None });
                     }
                 }
                 InputEventKind::MouseUp { .. } => {
@@ -215,7 +232,7 @@ mod tests {
              {\"t\":900,\"type\":\"mouse_up\",\"data\":{\"x\":600,\"y\":250,\"button\":\"left\"}}\n",
         );
         let trail = Trail::build(&log.events, &meta());
-        assert_eq!(trail.clicks, vec![Click { t: 0.2, up: 0.9, x: 0.5, y: 0.5 }]);
+        assert_eq!(trail.clicks, vec![Click { t: 0.2, up: 0.9, x: 0.5, y: 0.5, target: None }]);
         assert_eq!(trail.position(0.15), Some((0.5, 0.5)));
         assert_eq!(trail.position(5.0), Some((0.6, 0.5)));
     }

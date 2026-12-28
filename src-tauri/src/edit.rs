@@ -25,6 +25,9 @@ macro_rules! document {
     };
 }
 
+/// How far the pointer may stray before a zoom follows it.
+pub const CALM: f64 = 0.24;
+
 document! {
     /// A stretch of the recording that stays in the video, at some speed.
     /// Whatever no clip covers is cut out.
@@ -50,6 +53,9 @@ document! {
         y: f64 = 0.5,
         /// Jump there instead of gliding.
         instant: bool = false,
+        /// How far from the middle the pointer may go before the view follows,
+        /// as a fraction of the view.
+        calm: f64 = CALM,
     }
 }
 
@@ -84,6 +90,8 @@ document! {
         enabled: bool = true,
         /// Plan zooms from the clicks. Off once zooms are edited by hand.
         auto: bool = true,
+        /// Frame the whole button, field or panel that was clicked.
+        smart: bool = true,
         /// Multiplies how far automatic zooms go in.
         strength: f64 = 1.0,
         /// 0 is slow and calm, 1 is quick.
@@ -312,6 +320,7 @@ impl Edit {
             fix(&mut zoom.start, 0.0, duration);
             fix(&mut zoom.end, 0.0, duration);
             fix(&mut zoom.level, 1.0, 5.0);
+            fix(&mut zoom.calm, 0.0, 0.5);
             fix(&mut zoom.x, 0.0, 1.0);
             fix(&mut zoom.y, 0.0, 1.0);
         }

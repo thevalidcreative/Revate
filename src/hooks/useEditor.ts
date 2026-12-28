@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { openProject, setEdit } from "@/lib/tauri";
+import { lookAtClicks, openProject, setEdit } from "@/lib/tauri";
 import type { Edit, EditResult, ProjectData } from "@/types/app";
 
 const HISTORY = 200;
@@ -68,6 +68,24 @@ export function useEditor(id: string) {
       : { edit, save: true };
     void flush();
   }, [edit, trial, flush]);
+
+  // Automatic zooms get better once every click has been looked at. The editor
+  // is usable meanwhile.
+  const opened = project !== null;
+  useEffect(() => {
+    if (!opened) return;
+    let live = true;
+    lookAtClicks(id)
+      .then((changed) => {
+        if (!live || !changed || !current.current) return;
+        wanted.current ??= { edit: current.current, save: false };
+        void flush();
+      })
+      .catch(console.error);
+    return () => {
+      live = false;
+    };
+  }, [id, opened, flush]);
 
   const apply = useCallback((next: Edit) => {
     current.current = next;

@@ -626,6 +626,13 @@ function ZoomPanel(props: InspectorProps) {
             Go back to automatic zooms
           </Button>
         )}
+        <Toggle
+          label="Frame what was clicked"
+          hint="Shows the whole button, form or menu"
+          checked={zoom.smart}
+          disabled={!zoom.auto}
+          onChange={(smart) => set({ smart })}
+        />
         <Slider label="Zoom strength" min={0.2} max={2} step={0.05} value={zoom.strength} disabled={!zoom.auto} onChange={(strength) => set({ strength })} />
         <Slider label="Camera speed" value={zoom.speed} onChange={(speed) => set({ speed })} />
         <Slider label="Motion blur" value={zoom.motionBlur} onChange={(motionBlur) => set({ motionBlur })} />
