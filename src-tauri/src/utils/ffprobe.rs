@@ -2,7 +2,7 @@
 //! and for turning FFmpeg's `-progress` output into a percentage.
 
 use std::path::Path;
-use std::process::Command;
+use crate::utils::ffmpeg;
 
 use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
@@ -41,11 +41,11 @@ struct ProbeFormat {
 
 /// Read stream/format metadata for `path`.
 pub fn probe(path: &Path) -> Result<VideoInfo> {
-    let output = Command::new("ffprobe")
+    let output = ffmpeg::ffprobe()
         .args(["-v", "error", "-print_format", "json", "-show_format", "-show_streams"])
         .arg(path)
         .output()
-        .context("failed to run ffprobe — is it on PATH? try `brew install ffmpeg`")?;
+        .context("failed to run ffprobe")?;
 
     if !output.status.success() {
         return Err(anyhow!(

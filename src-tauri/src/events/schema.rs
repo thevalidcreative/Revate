@@ -59,6 +59,24 @@ impl RawEvent {
         }
     }
 
+    pub fn shape(t: f64, shape: &str) -> Self {
+        let data = EventData { shape: Some(shape.into()), ..EventData::default() };
+        Self { t, kind: EventKind::CursorShape, data: Some(data) }
+    }
+
+    pub fn focus(t: f64, app: String, title: String) -> Self {
+        let data = EventData { app: Some(app), title: Some(title), ..EventData::default() };
+        Self { t, kind: EventKind::WindowFocus, data: Some(data) }
+    }
+
+    pub fn scroll(t: f64, x: f64, y: f64) -> Self {
+        Self { kind: EventKind::Scroll, ..Self::cursor_move(t, x, y) }
+    }
+
+    pub fn marker(t: f64) -> Self {
+        Self { t, kind: EventKind::Marker, data: None }
+    }
+
     /// A key press/release. Only the physical key is stored, never the
     /// character it produced, so typed text stays out of the file.
     pub fn key(t: f64, kind: EventKind, key: KeyName) -> Self {
@@ -82,6 +100,14 @@ pub enum EventKind {
     MouseUp,
     KeyDown,
     KeyUp,
+    /// The system pointer changed shape (arrow, hand, text, …).
+    CursorShape,
+    /// Another window came to the front.
+    WindowFocus,
+    /// Something was scrolled.
+    Scroll,
+    /// The user marked this moment while recording.
+    Marker,
 }
 
 impl EventKind {
@@ -134,7 +160,7 @@ impl KeyName {
     }
 
     /// The tagged string written to disk.
-    fn to_wire(&self) -> String {
+    pub fn to_wire(&self) -> String {
         match self {
             Self::Char(name) => format!("char:{name}"),
             Self::Named(name) => format!("named:{name}"),
@@ -185,6 +211,12 @@ pub struct EventData {
     pub button: Option<MouseButtonName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<KeyName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 

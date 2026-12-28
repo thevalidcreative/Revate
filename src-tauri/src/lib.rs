@@ -1,34 +1,70 @@
-// The feature modules are public because `revate_lib` is an rlib as well as the
-// app's entry point. Anything reachable only from `run()` is invisible to the
-// compiler's dead-code analysis, so a module that is complete, tested and simply
-// not wired to a command yet (`cursor`, `zoom`, `events`, …) fills the build log
-// with warnings. Exposing them keeps them honest as part of the crate's API.
+//! Revate: a local-first screen recorder and editor.
+//!
+//! `capture`, `audio` and `input` record; `trail`, `plan`, `motion`, `layout`
+//! and `timeline` work out what the video should do; `render` draws it; `export`
+//! writes it; `commands` is the only part the interface talks to.
+
+pub mod ai;
 pub mod audio;
 pub mod capture;
 pub mod commands;
-pub mod cursor;
-pub mod effects;
+pub mod edit;
 pub mod events;
+pub mod export;
+pub mod guide;
 pub mod input;
+pub mod layout;
+pub mod media;
+pub mod motion;
+pub mod plan;
+pub mod render;
 pub mod state;
+pub mod timeline;
+pub mod trail;
 pub mod utils;
-pub mod zoom;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use state::RecordingState;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Work anywhere while recording: `(keys, event)`.
+const SHORTCUTS: [(&str, &str); 3] = [
+    ("CommandOrControl+Shift+Digit2", "shortcut-stop"),
+    ("CommandOrControl+Shift+Digit3", "shortcut-pause"),
+    ("CommandOrControl+Shift+Digit4", "shortcut-mark"),
+];
+
+/// Turn the shortcuts on for the length of a recording only, so they never take
+/// keys away from other apps the rest of the time.
+pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) {
+    let shortcuts = app.global_shortcut();
+    for (keys, event) in SHORTCUTS {
+        let result = if on {
+            shortcuts.on_shortcut(keys, move |app, _, press| {
+                if press.state == ShortcutState::Pressed {
+                    let _ = app.emit(event, ());
+                }
+            })
+        } else {
+            shortcuts.unregister(keys)
+        };
+        if let (true, Err(error)) = (on, result) {
+            eprintln!("[shortcuts] {keys} is not available: {error}");
+        }
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
-        // Folder picker used by the editor's "Destination" control.
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(RecordingState::default())
-        // Quit once the *last* window goes away. Without this, closing the
-        // recorder would leave a headless process behind. Tauri removes the
-        // window from its registry before dispatching `Destroyed`, so the
-        // emptiness check is already accurate here.
+        .manage(commands::editor::EditorState::default())
+        .manage(commands::export::ExportState::default())
         .on_window_event(|window, event| {
+            // Tauri forgets a window before reporting it destroyed, so an empty
+            // list means the last one has closed.
             if matches!(event, tauri::WindowEvent::Destroyed)
                 && window.app_handle().webview_windows().is_empty()
             {
@@ -36,39 +72,47 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            // Display enumeration + the on-screen picker.
             commands::displays::list_display_rects,
             commands::displays::get_selected_display,
             commands::displays::open_display_picker,
             commands::displays::close_all_pickers,
             commands::displays::display_chosen,
-            // Audio device enumeration.
-            commands::recording::list_capture_devices,
+            commands::recording::system_check,
             commands::recording::list_audio_inputs,
             commands::recording::list_system_audio_devices,
-            // Recording lifecycle.
+            commands::recording::list_cameras,
+            commands::recording::list_windows,
             commands::recording::start_recording,
+            commands::recording::recording_status,
+            commands::recording::toggle_pause,
+            commands::recording::mark_moment,
             commands::recording::stop_recording,
-            commands::recording::is_recording,
-            commands::recording::mux_recording,
-            // Editor window + session introspection.
+            commands::recording::cancel_recording,
+            commands::editor::open_project,
+            commands::editor::set_edit,
+            commands::editor::preview_frame,
+            commands::editor::preview_sound,
+            commands::editor::waveform,
+            commands::editor::suggest_pace,
+            commands::editor::make_captions,
+            commands::editor::find_secrets,
+            commands::editor::cancel_task,
+            commands::editor::import_background,
+            commands::editor::list_presets,
+            commands::editor::save_preset,
             commands::editor::open_editor,
             commands::editor::new_recording,
-            commands::editor::session_info,
-            commands::editor::make_thumbnail,
-            commands::editor::cursor_asset,
-            // Cursor trail + auto-zoom analysis.
-            commands::analysis::session_analysis,
-            // Export pipeline.
-            commands::export::export_recording,
-            commands::export::reveal_in_finder,
-            // Projects library + its window.
+            commands::export::export_video,
+            commands::export::cancel_export,
+            commands::export::save_picture,
+            commands::export::save_captions,
+            commands::export::save_guide,
+            commands::export::show_in_folder,
             commands::projects::open_projects_window,
             commands::projects::list_projects,
             commands::projects::rename_project,
             commands::projects::delete_project,
-            commands::projects::open_project_in_editor,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .expect("error while running Revate");
 }

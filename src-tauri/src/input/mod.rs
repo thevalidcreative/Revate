@@ -5,6 +5,6 @@
 //! parsed trail, and the video-space sampling (spring smoothing, click ripples,
 //! dwells) that the zoom planner and the cursor renderer build on.
 
-pub mod cursor;
 pub mod event;
+pub mod shape;
 pub mod tracker;

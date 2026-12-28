@@ -6,5 +6,6 @@
 
 pub mod capture_meta;
 pub mod clock;
+pub mod ffmpeg;
 pub mod ffprobe;
 pub mod paths;

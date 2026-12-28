@@ -135,6 +135,15 @@ fn into_input_event(raw: &RawEvent) -> Option<InputEvent> {
         EventKind::KeyUp => InputEventKind::KeyUp {
             key: data?.key.clone()?,
         },
+        EventKind::CursorShape => InputEventKind::CursorShape {
+            shape: data?.shape.clone()?,
+        },
+        EventKind::WindowFocus => InputEventKind::WindowFocus {
+            app: data?.app.clone().unwrap_or_default(),
+            title: data?.title.clone().unwrap_or_default(),
+        },
+        EventKind::Scroll => InputEventKind::Scroll { at: point()? },
+        EventKind::Marker => InputEventKind::Marker,
     };
 
     Some(InputEvent { t: raw.t, kind })

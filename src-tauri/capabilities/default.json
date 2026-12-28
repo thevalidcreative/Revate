@@ -1,8 +1,13 @@
 {
-  "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Core permissions for the recorder window, the editor window and the display-picker overlays.",
-  "windows": ["main", "editor", "projects", "picker-*"],
+  "description": "What Revate's own windows may ask the system for.",
+  "windows": [
+    "main",
+    "editor",
+    "projects",
+    "controls",
+    "picker-*"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

@@ -92,3 +92,6 @@ Thumbs.db
 
 #Ignore cursor AI rules
 .cursor/rules/codacy.mdc
+
+# Written by every build, differently on each system
+src-tauri/gen/schemas
