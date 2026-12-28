@@ -206,6 +206,8 @@ document! {
         text: String = String::new(),
         voice: String = "heart".into(),
         speed: f64 = 1.0,
+        /// Language of the text, such as `en`.
+        language: String = "en".into(),
         /// The spoken sound inside the project folder, once there is one.
         file: Option<String> = None,
         /// How long that takes, in seconds.

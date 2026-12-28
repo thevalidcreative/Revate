@@ -9,6 +9,7 @@ pub mod audio;
 pub mod capture;
 pub mod cli;
 pub mod commands;
+pub mod dub;
 pub mod edit;
 pub mod events;
 pub mod export;
@@ -107,6 +108,7 @@ pub fn run() {
             commands::editor::make_captions,
             commands::editor::find_secrets,
             commands::editor::speak,
+            commands::editor::translate_project,
             commands::editor::read_text,
             commands::editor::cancel_task,
             commands::editor::add_file,

@@ -4,10 +4,13 @@
 //! model once, from a pinned address, checked against a known fingerprint.
 
 pub mod activity;
+pub mod pairs;
 pub mod person;
+pub mod polyglot;
 pub mod reader;
 pub mod secrets;
 pub mod speech;
+pub mod translate;
 pub mod voice;
 pub mod words;
 
@@ -115,4 +118,22 @@ pub fn ensure(model: &Model, folder: &Path, cancel: &AtomicBool, mut progress: i
     }
     std::fs::rename(&temp, &path)?;
     Ok(path)
+}
+
+/// Get several models, skipping any that are there already or named twice.
+pub fn ensure_all(models: &[&Model], folder: &Path, cancel: &AtomicBool, mut progress: impl FnMut(f64)) -> Result<()> {
+    let mut missing: Vec<&Model> = Vec::new();
+    for model in models {
+        let there = folder.join(model.file).metadata().is_ok_and(|m| m.len() == model.bytes);
+        if !there && !missing.iter().any(|m| m.file == model.file) {
+            missing.push(model);
+        }
+    }
+    let total = missing.iter().map(|m| m.bytes).sum::<u64>() as f64;
+    let mut done = 0;
+    for model in missing {
+        ensure(model, folder, cancel, |part| progress((done as f64 + part * model.bytes as f64) / total))?;
+        done += model.bytes;
+    }
+    Ok(())
 }

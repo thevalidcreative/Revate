@@ -35,6 +35,13 @@ Revate
       --output <folder>
   revate demo <recording>        Save a page people click through themselves
       --output <folder>
+  revate translate <recording>   Make a copy in another language
+      --to <language>            en, es, fr, de, pt, it, nl, sv, da, cs, ro, ru
+                                 or id
+      --from <language>          Default: found out from the text
+      --voice woman1..5|man1..5|none
+                                 Default: woman1. `none` only translates what is
+                                 written
   revate import <file>           Make a recording from a video or picture
   revate mcp                     Let an AI assistant on this computer edit and
                                  export recordings (Model Context Protocol)
@@ -45,7 +52,7 @@ Existing files are not replaced.";
 /// Handle a command. `None` means there was none and the app should open.
 pub fn run(args: Vec<String>) -> Option<i32> {
     let command = args.first()?.clone();
-    if !["list", "export", "guide", "demo", "import", "mcp", "help", "--help", "-h", "--version"].contains(&command.as_str()) {
+    if !["list", "export", "guide", "demo", "translate", "import", "mcp", "help", "--help", "-h", "--version"].contains(&command.as_str()) {
         // Systems pass arguments of their own when opening an app.
         return None;
     }
@@ -55,6 +62,7 @@ pub fn run(args: Vec<String>) -> Option<i32> {
         "export" => export_command(&args[1..]),
         "guide" => page_command(&args[1..], "guide", crate::guide::write),
         "demo" => page_command(&args[1..], "demo", crate::guide::write_demo),
+        "translate" => translate_command(&args[1..]),
         "import" => import_command(&args[1..]),
         "mcp" => crate::mcp::serve(),
         "--version" => {
@@ -98,11 +106,37 @@ pub fn models() -> Result<PathBuf> {
     Ok(folder()?.join("models"))
 }
 
-/// Make a recording from a file. Returns its ID.
-pub fn import(file: &Path) -> Result<String> {
+fn new_folder() -> Result<PathBuf> {
     let stamp = chrono::Utc::now().timestamp_millis();
     let dir = root()?.join(format!("rec-{}-{:03}", stamp / 1000, stamp % 1000));
     std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Make a translated copy of a recording. Returns its ID.
+pub fn translate(dir: &Path, wish: &crate::dub::Wish) -> Result<String> {
+    let out = new_folder()?;
+    if let Err(error) = crate::dub::translate(dir, &out, &models()?, wish, &AtomicBool::new(false), |_| {}, |_| {}) {
+        std::fs::remove_dir_all(&out).ok();
+        return Err(error);
+    }
+    Ok(id_of(&out))
+}
+
+fn translate_command(args: &[String]) -> Result<()> {
+    let (name, option) = parse(args, &["--to", "--from", "--voice"])?;
+    let wish = crate::dub::Wish {
+        to: option("--to").context("which language? For example `--to es`")?.into(),
+        from: option("--from").map(String::from),
+        voice: Some(option("--voice").unwrap_or("woman1")).filter(|voice| *voice != "none").map(String::from),
+    };
+    println!("{}", translate(&find(name)?, &wish)?);
+    Ok(())
+}
+
+/// Make a recording from a file. Returns its ID.
+pub fn import(file: &Path) -> Result<String> {
+    let dir = new_folder()?;
     if let Err(error) = crate::import::import(&dir, file, &AtomicBool::new(false), |_| {}) {
         std::fs::remove_dir_all(&dir).ok();
         return Err(error);

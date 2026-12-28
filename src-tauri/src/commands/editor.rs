@@ -392,6 +392,30 @@ pub async fn speak(
     .await
 }
 
+/// Make a translated copy of a project, as it was last saved. Returns its ID.
+#[tauri::command]
+pub async fn translate_project(
+    app: AppHandle,
+    state: State<'_, EditorState>,
+    id: String,
+    wish: crate::dub::Wish,
+) -> Result<String, String> {
+    let dir = session_dir(&app, &id)?;
+    let models = models_dir(&app)?;
+    let out = paths::new_project_dir(&app).map_err(|e| e.to_string())?;
+    let cancel = task(&state);
+    blocking(move || {
+        let download = report(&app, "translate", "download");
+        let work = report(&app, "translate", "work");
+        if let Err(error) = crate::dub::translate(&dir, &out, &models, &wish, &cancel, download, work) {
+            std::fs::remove_dir_all(&out).ok();
+            return Err(error);
+        }
+        Ok(crate::cli::id_of(&out))
+    })
+    .await
+}
+
 /// The text on screen at `time` in the finished video.
 #[tauri::command]
 pub async fn read_text(

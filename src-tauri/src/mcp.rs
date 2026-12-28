@@ -12,7 +12,7 @@ use anyhow::{bail, Context, Result};
 use base64::Engine;
 use serde_json::{json, Value};
 
-use crate::ai::voice;
+use crate::ai::{polyglot, translate, voice};
 use crate::cli;
 use crate::commands::editor::display_name;
 use crate::edit::{Edit, Line};
@@ -79,7 +79,13 @@ fn text(text: String) -> Value {
     json!({ "type": "text", "text": text })
 }
 
+/// Every voice there is.
+fn voices() -> Vec<&'static str> {
+    voice::VOICES.iter().chain(&polyglot::VOICES).map(|(name, _)| *name).collect()
+}
+
 fn tools() -> Value {
+    let into: Vec<_> = translate::LANGUAGES.iter().filter(|(.., into)| *into).map(|(code, ..)| *code).collect();
     let recording = json!({ "type": "string", "description": "ID from list_recordings, or `latest`" });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
         json!({
@@ -120,9 +126,9 @@ fn tools() -> Value {
         ),
         tool(
             "add_voiceover",
-            "Speak lines of English text over the video in a computer voice, made on this computer. Adds to the \
+            "Speak lines of text over the video in a computer voice, made on this computer. Adds to the \
              lines already there; to change or remove lines use change_edit with `voiceover`. The first use \
-             downloads a 170 MB voice. Returns when each line ends, so the next can start after it.",
+             downloads the voice: 170 MB for English, 400 MB for `woman` and `man`, which also speak other languages. Returns when each line ends, so the next can start after it.",
             json!({
                 "recording": recording,
                 "lines": { "type": "array", "items": {
@@ -130,13 +136,28 @@ fn tools() -> Value {
                     "properties": {
                         "start": { "type": "number", "description": "Seconds in the recording" },
                         "text": { "type": "string" },
-                        "voice": { "type": "string", "enum": voice::VOICES.map(|(name, _)| name) },
+                        "voice": { "type": "string", "enum": voices() },
+                        "language": { "type": "string", "enum": polyglot::LANGUAGES, "description": "Language of the text, default en. Others than English need a `woman` or `man` voice" },
                         "speed": { "type": "number", "description": "0.5 to 2, default 1" },
                     },
                     "required": ["start", "text"],
                 } },
             }),
             &["recording", "lines"],
+        ),
+        tool(
+            "translate_recording",
+            "Make a copy of a recording in another language, on this computer: the voiceover or captioned speech is \
+             translated and spoken by a computer voice, and captions and text on screen are translated. The original \
+             stays as it is. Needs captions or a voiceover. The first use downloads up to 650 MB, and it takes about \
+             half as long as the speech. Returns the ID of the copy.",
+            json!({
+                "recording": recording,
+                "to": { "type": "string", "enum": into },
+                "from": { "type": "string", "description": "Language it is in now; found out when missing" },
+                "voice": { "type": "string", "description": "woman1 to woman5, man1 to man5, or none to only translate what is written" },
+            }),
+            &["recording", "to"],
         ),
         tool(
             "export_video",
@@ -267,12 +288,21 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>> {
                     text: request.text,
                     voice: request.voice,
                     speed: request.speed,
+                    language: request.language,
                     file: Some(spoken.file),
                     length: spoken.length,
                 });
             }
             edit.sanitized(duration).save(&dir)?;
             Ok(vec![text(serde_json::to_string(&said)?)])
+        }
+        "translate_recording" => {
+            let wish = serde_json::from_value(json!({
+                "to": args["to"], "from": args["from"], "voice": args["voice"].as_str().unwrap_or("woman1"),
+            }));
+            let mut wish: crate::dub::Wish = wish.context("`to` must be a language such as es")?;
+            wish.voice = wish.voice.filter(|voice| voice != "none");
+            Ok(vec![text(format!("Made {}", cli::translate(&dir, &wish)?))])
         }
         "export_video" => {
             let output = new_place(word("output")?)?;
@@ -304,7 +334,7 @@ mod tests {
         assert_eq!(hello.unwrap()["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(answer(&json!({ "method": "notifications/initialized" })), None);
         let tools = answer(&json!({ "id": 2, "method": "tools/list" })).unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 8);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 9);
         assert_eq!(answer(&json!({ "id": 3, "method": "nope" })).unwrap()["error"]["code"], -32601);
         let bad = answer(&json!({ "id": 4, "method": "tools/call", "params": { "name": "see_frame" } })).unwrap();
         assert_eq!(bad["result"]["isError"], true);

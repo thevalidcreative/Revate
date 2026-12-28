@@ -143,6 +143,8 @@ export interface Line {
   text: string;
   voice: string;
   speed: number;
+  /** Language of the text, such as "en". */
+  language: string;
   /** The spoken sound; missing until it has been made. */
   file: string | null;
   length: number;

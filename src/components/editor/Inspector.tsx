@@ -9,6 +9,7 @@ import {
   EyeOff,
   Gauge,
   AudioLines,
+  Languages,
   ImagePlus,
   Mouse,
   Music,
@@ -40,10 +41,14 @@ import {
   findSecrets,
   listPresets,
   makeCaptions,
+  openEditor,
   savePreset,
+  setEdit,
   speak,
   suggestPace,
+  translateProject,
 } from "@/lib/tauri";
+import { LANGUAGES, SPOKEN, VOICES_ALL, speaksAll } from "@/lib/languages";
 import { clock, cutRange, lineStart, toOutput, toSource, totalLength } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Cue, Edit, Grade, Line, Overlay, OverlayKind, ProjectData, Scene, Zoom } from "@/types/app";
@@ -808,32 +813,33 @@ function VoiceoverSection({ project, edit, change, selection, onSelect, onRemove
   const line = lines[index];
   const waiting = lines.filter((l) => !l.file && l.text.trim());
   const voice = line?.voice ?? lines.at(-1)?.voice ?? "heart";
+  const language = line?.language ?? lines.at(-1)?.language ?? "en";
   // What is said no longer matches the sound, so that has to be made again.
   const reword = (values: Partial<Line>) =>
     change((d) => void Object.assign(d.voiceover[index], values, { file: null, length: 0 }));
 
   const make = (wanted: Line[]) =>
     task.run(async () => {
-      const asked = wanted.map(({ text, voice, speed }) => ({ text, voice, speed }));
+      const asked = wanted.map(({ text, voice, speed, language }) => ({ text, voice, speed, language }));
       const spoken = await speak(project.id, asked);
       change((d) => {
         for (const l of d.voiceover) {
           // Lines may have moved or changed meanwhile.
-          const at = asked.findIndex((a) => a.text === l.text && a.voice === l.voice && a.speed === l.speed);
+          const at = asked.findIndex((a) => a.text === l.text && a.voice === l.voice && a.speed === l.speed && a.language === l.language);
           if (at >= 0) Object.assign(l, spoken[at]);
         }
       });
     });
 
   const add = () => {
-    change((d) => void d.voiceover.push({ start: sourceTime, text: "", voice, speed: 1, file: null, length: 0 }));
+    change((d) => void d.voiceover.push({ start: sourceTime, text: "", voice, speed: 1, language, file: null, length: 0 }));
     onSelect({ kind: "line", index: lines.length });
   };
 
   const readCaptions = () =>
     task.run(async () => {
       const said = sentences(edit.captions.cues);
-      const spoken = await speak(project.id, said.map(({ text }) => ({ text, voice, speed: 1 })));
+      const spoken = await speak(project.id, said.map(({ text }) => ({ text, voice, speed: 1, language })));
       change((d) => {
         let free = 0;
         d.voiceover = said.flatMap(({ start, end, text }, i) => {
@@ -842,7 +848,7 @@ function VoiceoverSection({ project, edit, change, selection, onSelect, onRemove
           // A line waits for the one before it to finish.
           const begin = Math.max(at, free);
           free = begin + spoken[i].length + 0.15;
-          return [{ start: toSource(d.clips, begin), text, voice, speed: 1, ...spoken[i] }];
+          return [{ start: toSource(d.clips, begin), text, voice, speed: 1, language, ...spoken[i] }];
         });
         d.audio.mic = 0;
       });
@@ -860,15 +866,29 @@ function VoiceoverSection({ project, edit, change, selection, onSelect, onRemove
             autoFocus={!line.text}
             className={cn(fieldClass, "min-h-24 resize-y")}
             aria-label="What to say"
-            placeholder="Type what to say, in English"
+            placeholder="Type what to say"
             maxLength={5000}
             value={line.text}
             onChange={(event) => reword({ text: event.target.value })}
           />
           <label className="text-[12px] text-muted-foreground">
+            Language
+            <select
+              className={cn(selectClass, "mt-1.5 text-foreground")}
+              value={line.language}
+              onChange={({ target: { value } }) =>
+                reword({ language: value, voice: value === "en" || speaksAll(line.voice) ? line.voice : "woman1" })
+              }
+            >
+              {SPOKEN.map(([code, name]) => (
+                <option key={code} value={code}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[12px] text-muted-foreground">
             Voice
             <select className={cn(selectClass, "mt-1.5 text-foreground")} value={line.voice} onChange={(event) => reword({ voice: event.target.value })}>
-              {VOICES.map(([id, label]) => (
+              {[...(line.language === "en" ? VOICES : []), ...VOICES_ALL].map(([id, label]) => (
                 <option key={id} value={id}>{label}</option>
               ))}
             </select>
@@ -909,7 +929,9 @@ function VoiceoverSection({ project, edit, change, selection, onSelect, onRemove
         <Slider label="Volume" max={2} value={edit.audio.voiceover} disabled={edit.audio.muted} onChange={(voiceover) => change((d) => void (d.audio.voiceover = voiceover))} />
       )}
       <p className="text-[11px] text-muted-foreground">
-        Spoken on this computer, in English. The first time downloads a 170 MB voice.
+        {speaksAll(voice)
+          ? "Spoken on this computer. The first time downloads 400 MB of voices. Tell viewers that the voice is a computer's; its terms ask for that."
+          : "Spoken on this computer. The first time downloads a 170 MB voice."}
       </p>
     </Section>
   );
@@ -1152,7 +1174,75 @@ function CalloutsPanel(props: InspectorProps) {
   );
 }
 
-function SmartPanel({ project, edit, change }: InspectorProps) {
+function TranslateSection({ project, edit }: InspectorProps) {
+  const task = useTask("translate");
+  const [to, setTo] = useState("es");
+  const [from, setFrom] = useState("");
+  const [voice, setVoice] = useState("woman1");
+  const name = LANGUAGES.find(({ code }) => code === to)?.name;
+  const spoken = edit.captions.cues.length > 0 || edit.voiceover.some((line) => line.text.trim());
+  const ready = spoken || edit.overlays.some((overlay) => overlay.kind === "text");
+
+  const make = () =>
+    task.run(async () => {
+      await setEdit(project.id, edit);
+      const id = await translateProject(project.id, { to, from: from || null, voice: voice || null });
+      await openEditor(id);
+    });
+
+  return (
+    <Section title="Translate">
+      <p className="text-[12px] text-muted-foreground">
+        Makes a copy in another language: speech, captions and text callouts. This project stays as it is.
+      </p>
+      <label className="text-[12px] text-muted-foreground">
+        Into
+        <select className={cn(selectClass, "mt-1.5 text-foreground")} value={to} onChange={(event) => setTo(event.target.value)}>
+          {LANGUAGES.filter(({ into }) => into).map(({ code, name }) => (
+            <option key={code} value={code}>{name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="text-[12px] text-muted-foreground">
+        From
+        <select className={cn(selectClass, "mt-1.5 text-foreground")} value={from} onChange={(event) => setFrom(event.target.value)}>
+          <option value="">Detect automatically</option>
+          {LANGUAGES.map(({ code, name }) => (
+            <option key={code} value={code}>{name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="text-[12px] text-muted-foreground">
+        Voice
+        <select className={cn(selectClass, "mt-1.5 text-foreground")} value={voice} onChange={(event) => setVoice(event.target.value)}>
+          <option value="">Keep the sound, translate only text</option>
+          {VOICES_ALL.map(([id, label]) => (
+            <option key={id} value={id}>{label}</option>
+          ))}
+        </select>
+      </label>
+      {task.bar ?? (
+        <Button size="sm" disabled={!ready} onClick={() => void make()}>
+          <Languages /> Make a copy in {name}
+        </Button>
+      )}
+      {!spoken && (
+        <p className="text-[11px] text-amber-400">
+          {project.hasSound
+            ? "To translate what you say, first write captions under Captions."
+            : "To translate speech, first add a voiceover under Sound."}
+        </p>
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        Translated and spoken on this computer. The first time downloads up to 650 MB. Check the translation before you
+        share it, and tell viewers that the voice is a computer's; its terms ask for that.
+      </p>
+    </Section>
+  );
+}
+
+function SmartPanel(props: InspectorProps) {
+  const { project, edit, change } = props;
   const secrets = useTask("secrets");
   const [pacing, setPacing] = useState(false);
   const [wanted, setWanted] = useState({ keys: true, emails: true, cards: true });
@@ -1209,6 +1299,7 @@ function SmartPanel({ project, edit, change }: InspectorProps) {
           </Button>
         )}
       </Section>
+      <TranslateSection {...props} />
     </>
   );
 }

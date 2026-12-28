@@ -93,8 +93,11 @@ export const findSecrets = (
   wanted: { keys: boolean; emails: boolean; cards: boolean },
 ) => invoke<Overlay[]>("find_secrets", { id, wanted });
 /** Speak lines aloud into the project; gives a file and length for each. */
-export const speak = (id: string, lines: Pick<Line, "text" | "voice" | "speed">[]) =>
+export const speak = (id: string, lines: Pick<Line, "text" | "voice" | "speed" | "language">[]) =>
   invoke<{ file: string; length: number }[]>("speak", { id, lines });
+/** Make a copy in another language; gives its ID. Without a voice only text is translated. */
+export const translateProject = (id: string, wish: { to: string; from: string | null; voice: string | null }) =>
+  invoke<string>("translate_project", { id, wish });
 /** The text on screen at a moment of the finished video. */
 export const readText = (id: string, edit: Edit, time: number) =>
   invoke<string>("read_text", { id, edit, time });

@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use ocrs::TextItem;
 use revate_lib::ai::{reader, secrets, speech, voice, SPEECH_BALANCED, TEXT_FINDER, TEXT_READER};
-use revate_lib::edit::{Edit, Overlay};
+use revate_lib::dub;
+use revate_lib::edit::{Cue, Edit, Overlay};
 use revate_lib::media::FrameSource;
 use revate_lib::render::image::Image;
 use revate_lib::scroll::visible;
@@ -76,7 +77,7 @@ fn a_voiceover_says_what_was_typed() {
     ];
     let requests: Vec<voice::Request> = texts
         .iter()
-        .map(|(text, name)| voice::Request { text: text.to_string(), voice: name.to_string(), speed: 1.0 })
+        .map(|(text, name)| voice::Request { text: text.to_string(), voice: name.to_string(), speed: 1.0, language: "en".into() })
         .collect();
     let cancel = Arc::new(AtomicBool::new(false));
     let started = std::time::Instant::now();
@@ -157,4 +158,100 @@ fn no_line_of_a_page_is_read_twice() {
             assert!(across < 4 || down * 2 < this.height().min(other.height()), "{line} is there twice");
         }
     }
+}
+
+fn words_in(sound: &Path, models: &Path, language: &str) -> String {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let cues = speech::transcribe(&models.join(SPEECH_BALANCED.file), sound, Some(language), false, cancel, |_| {});
+    cues.unwrap().iter().map(|cue| cue.text.to_lowercase() + " ").collect()
+}
+
+#[test]
+fn a_recording_is_translated_into_a_copy() {
+    let Some(models) = models() else { return };
+    let root = std::env::temp_dir().join(format!("revate-dub-{}", std::process::id()));
+    let (dir, out) = (root.join("rec-1-000"), root.join("rec-2-000"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    let ok = Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-f", "lavfi", "-i", "color=c=navy:s=640x360:d=12", "-f", "lavfi", "-i", "sine=d=12"])
+        .args(["-map", "0", "-pix_fmt", "yuv420p"])
+        .arg(dir.join("raw.mp4"))
+        .args(["-map", "1", "-ar", "48000"])
+        .arg(dir.join("mic.wav"))
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    let cue = |start: f64, end: f64, text: &str| Cue { start, end, text: text.into() };
+    let mut edit = Edit { name: "Demo".into(), ..Edit::default() };
+    edit.captions.cues = vec![
+        cue(0.5, 2.0, "Welcome to the presentation."),
+        cue(4.0, 5.5, "Click the button to add"),
+        cue(5.5, 7.0, "a new customer."),
+    ];
+    edit.overlays.push(Overlay { text: "Open the settings".into(), end: 3.0, ..Overlay::default() });
+    edit.save(&dir).unwrap();
+    let before = std::fs::read(dir.join("edit.json")).unwrap();
+
+    let wish = |to: &str| dub::Wish { to: to.into(), from: None, voice: Some("man2".into()) };
+    let cancel = AtomicBool::new(false);
+    let from = dub::translate(&dir, &out, &models, &wish("es"), &cancel, |_| {}, |_| {}).unwrap();
+    assert_eq!(from, "en");
+    assert_eq!(std::fs::read(dir.join("edit.json")).unwrap(), before, "the original changed");
+    assert!(dub::translate(&dir, &out, &models, &wish("en"), &cancel, |_| {}, |_| {}).is_err());
+
+    let new = Edit::load(&out);
+    println!("{:?} {:?}", new.voiceover, new.captions.cues);
+    assert_eq!((new.name.as_str(), new.audio.mic, new.voiceover.len()), ("Demo (Spanish)", 0.0, 2));
+    assert_eq!((new.voiceover[0].start, new.voiceover[1].start), (0.5, 4.0));
+    assert!(new.overlays[0].text.to_lowercase().contains("configuración"), "{}", new.overlays[0].text);
+    assert!(out.join("raw.mp4").exists() && out.join("mic.wav").exists());
+    let said = new.voiceover.iter().map(|line| words_in(&out.join(line.file.as_ref().unwrap()), &models, "es"));
+    let said: String = said.collect();
+    println!("{said}");
+    for word in ["presentación", "botón", "cliente"] {
+        assert!(said.contains(word), "{word} in {said}");
+    }
+    std::fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn voices_can_be_understood_in_every_language() {
+    let Some(models) = models() else { return };
+    let dir = std::env::temp_dir().join(format!("revate-voices-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // Each says "Open the settings and choose a new language", and a word that the
+    // small model hears well has to come through.
+    let lines = [
+        ("es", "Abra la configuración y elija un nuevo idioma.", "idioma"),
+        ("fr", "Ouvrez les paramètres et choisissez une nouvelle langue.", "langue"),
+        ("de", "Öffnen Sie die Einstellungen und wählen Sie eine neue Sprache.", "sprache"),
+        ("pt", "Abra as configurações e escolha um novo idioma.", "idioma"),
+        ("it", "Aprite le impostazioni e scegliete una nuova lingua.", "lingua"),
+        ("nl", "Open de instellingen en kies een nieuwe taal.", "instellingen"),
+        ("sv", "Öppna inställningarna och välj ett nytt språk.", "språk"),
+        ("da", "Åbn indstillingerne og vælg et nyt sprog.", "stillingerne"),
+        ("cs", "Otevřete nastavení a vyberte nový jazyk.", "jazyk"),
+        ("ro", "Deschideți setările și alegeți o limbă nouă.", "limb"),
+        ("ru", "Откройте настройки и выберите новый язык.", "язык"),
+        ("id", "Buka pengaturan dan pilih bahasa baru.", "bahasa"),
+        ("en", "Open the settings and choose a new language.", "language"),
+    ];
+    let requests = lines.iter().enumerate().map(|(i, (language, text, _))| voice::Request {
+        text: text.to_string(),
+        voice: ["woman1", "man1", "woman3", "man4"][i % 4].into(),
+        speed: 1.0,
+        language: language.to_string(),
+    });
+    let spoken = voice::narrate(&dir, &models, requests.collect(), &AtomicBool::new(false), |_| {}, |_| {}).unwrap();
+    let mut wrong = Vec::new();
+    for ((language, _, word), spoken) in lines.iter().zip(spoken) {
+        let heard = words_in(&dir.join(&spoken.file), &models, language);
+        println!("{language} {:.1}s {heard}", spoken.length);
+        if !heard.contains(word) {
+            wrong.push(*language);
+        }
+    }
+    std::fs::remove_dir_all(dir).ok();
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

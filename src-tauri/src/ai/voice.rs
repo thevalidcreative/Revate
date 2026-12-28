@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::words::Pronouncer;
-use super::Model;
+use super::{polyglot, Model};
 
 /// Samples per second the model gives, and the files have.
 pub const RATE: u32 = 24_000;
@@ -62,7 +62,8 @@ macro_rules! voice {
     };
 }
 
-/// The voices, best first. The first is used when a name is not known.
+/// The English voices, best first. The first is used when a name is not known.
+/// `polyglot` has more, which speak other languages too.
 pub const VOICES: [(&str, Model); 7] = [
     voice!("heart", "af_heart.bin", "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"),
     voice!("bella", "af_bella.bin", "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b"),
@@ -96,6 +97,12 @@ pub struct Request {
     pub voice: String,
     #[serde(default = "normal")]
     pub speed: f64,
+    #[serde(default = "english")]
+    pub language: String,
+}
+
+fn english() -> String {
+    "en".into()
 }
 
 fn first() -> String {
@@ -114,9 +121,18 @@ pub struct Spoken {
 }
 
 impl Request {
+    /// The voice, if it is one that speaks many languages.
+    fn polyglot(&self) -> Option<&'static Model> {
+        polyglot::VOICES.iter().find(|(name, _)| *name == self.voice).map(|(_, model)| model)
+    }
+
     /// The same words in the same voice always get the same file.
     fn file(&self) -> String {
-        let key = format!("1|{}|{:.2}|{}", voice(&self.voice).file, self.speed, self.text.trim());
+        let text = self.text.trim();
+        let key = match self.polyglot() {
+            Some(model) => format!("1|{}|{}|{:.2}|{text}", model.file, self.language, self.speed),
+            None => format!("1|{}|{:.2}|{text}", voice(&self.voice).file, self.speed),
+        };
         let hash: String = Sha256::digest(key.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect();
         format!("spoken-{hash}.wav")
     }
@@ -124,6 +140,10 @@ impl Request {
     fn check(&mut self) -> Result<()> {
         ensure!(self.text.contains(char::is_alphanumeric), "there is nothing to say; type some words first");
         ensure!(self.text.chars().count() <= LONGEST_TEXT, "that is too long for one line; split it into several");
+        ensure!(polyglot::LANGUAGES.contains(&self.language.as_str()), "no voice speaks that language");
+        if self.language != "en" && self.polyglot().is_none() {
+            self.voice = polyglot::VOICES[0].0.into();
+        }
         self.speed = if self.speed.is_finite() { self.speed.clamp(0.5, 2.0) } else { 1.0 };
         Ok(())
     }
@@ -142,54 +162,90 @@ pub fn narrate(
     models: &Path,
     mut requests: Vec<Request>,
     cancel: &AtomicBool,
-    mut download: impl FnMut(f64),
+    download: impl FnMut(f64),
     mut progress: impl FnMut(f64),
 ) -> Result<Vec<Spoken>> {
     for request in &mut requests {
         request.check()?;
     }
     let missing: Vec<&Request> = requests.iter().filter(|r| existing(dir, r.file()).is_none()).collect();
-    if !missing.is_empty() {
-        let mut needed = vec![&SPEAKER, &DICTIONARY, &DICTIONARY_MORE];
-        for request in &missing {
-            let model = voice(&request.voice);
-            if !needed.iter().any(|m| m.file == model.file) {
-                needed.push(model);
-            }
-        }
-        let total: u64 = needed.iter().map(|m| m.bytes).sum();
-        let mut done = 0;
-        for model in &needed {
-            super::ensure(model, models, cancel, |part| {
-                download((done as f64 + part * model.bytes as f64) / total as f64)
-            })?;
-            done += model.bytes;
-        }
-        progress(0.0);
+    let (many, english): (Vec<&Request>, Vec<&Request>) = missing.iter().partition(|r| r.polyglot().is_some());
+    let mut needed: Vec<&Model> = Vec::new();
+    if !english.is_empty() {
+        needed.extend([&SPEAKER, &DICTIONARY, &DICTIONARY_MORE]);
+        needed.extend(english.iter().map(|r| voice(&r.voice)));
+    }
+    if !many.is_empty() {
+        needed.extend(&polyglot::MODELS);
+        needed.extend(many.iter().filter_map(|r| r.polyglot()));
+    }
+    super::ensure_all(&needed, models, cancel, download)?;
 
-        let path = |model: &Model| models.join(model.file);
+    let total = missing.iter().map(|r| r.text.len()).sum::<usize>().max(1) as f64;
+    let mut done = 0;
+    let mut spoke = |request: &Request| {
+        done += request.text.len();
+        progress(done as f64 / total);
+    };
+    let path = |model: &Model| models.join(model.file);
+    if !english.is_empty() {
         let pronouncer = Pronouncer::load(&[&path(&DICTIONARY), &path(&DICTIONARY_MORE)])?;
         let speaker = rten::Model::load_file(path(&SPEAKER)).context("the voice could not be loaded")?;
-        let jobs: Vec<Vec<String>> = missing.iter().map(|r| pronouncer.pronounce(&r.text)).collect();
-        let total = jobs.iter().flatten().map(String::len).sum::<usize>().max(1);
-        let mut done = 0;
-        for (request, pieces) in missing.iter().zip(&jobs) {
+        for request in english {
             let style = style(&path(voice(&request.voice)))?;
             let mut sound = Vec::new();
-            for piece in pieces {
-                if cancel.load(Ordering::Relaxed) {
-                    bail!("cancelled");
-                }
-                sound.extend(say(&speaker, &style, piece, request.speed as f32)?);
-                done += piece.len();
-                progress(done as f64 / total as f64);
+            for piece in pronouncer.pronounce(&request.text) {
+                ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+                sound.extend(say(&speaker, &style, &piece, request.speed as f32)?);
             }
             save(&dir.join(request.file()), finish(sound)?)?;
+            spoke(request);
+        }
+    }
+    if !many.is_empty() {
+        let speaker = polyglot::Speaker::load(models)?;
+        for request in many {
+            let style = polyglot::Style::load(models, request.polyglot().context("unknown voice")?)?;
+            let mut sound = Vec::new();
+            for piece in polyglot::pieces(&request.text) {
+                ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+                if !sound.is_empty() {
+                    sound.extend(polyglot::Speaker::pause());
+                }
+                sound.extend(speaker.say(&style, &piece, &request.language, request.speed as f32)?);
+            }
+            save(&dir.join(request.file()), finish(slower(&sound, polyglot::RATE))?)?;
+            spoke(request);
         }
     }
     requests
         .iter()
         .map(|request| existing(dir, request.file()).context("the voiceover could not be saved"))
+        .collect()
+}
+
+/// Bring sound down to `RATE`, without what would be too high for it.
+fn slower(sound: &[f32], from: u32) -> Vec<f32> {
+    const REACH: f64 = 24.0;
+    let step = from as f64 / RATE as f64;
+    // A little under the highest pitch the result can hold.
+    let cut = 0.94 / step;
+    let count = (sound.len() as f64 / step) as usize;
+    (0..count)
+        .map(|i| {
+            let at = i as f64 * step;
+            let first = (at - REACH).ceil().max(0.0) as usize;
+            let last = ((at + REACH) as usize).min(sound.len() - 1);
+            (first..=last)
+                .map(|j| {
+                    let x = j as f64 - at;
+                    let wave = std::f64::consts::PI * x * cut;
+                    let sinc = if wave.abs() < 1e-9 { 1.0 } else { wave.sin() / wave };
+                    let window = 0.5 + 0.5 * (std::f64::consts::PI * x / REACH).cos();
+                    sound[j] as f64 * sinc * window * cut
+                })
+                .sum::<f64>() as f32
+        })
         .collect()
 }
 
@@ -249,7 +305,32 @@ mod tests {
     use super::*;
 
     fn request(text: &str, voice: &str, speed: f64) -> Request {
-        Request { text: text.into(), voice: voice.into(), speed }
+        Request { text: text.into(), voice: voice.into(), speed, language: "en".into() }
+    }
+
+    #[test]
+    fn other_languages_get_a_voice_that_speaks_them() {
+        let mut line = Request { language: "es".into(), ..request("Hola", "heart", 1.0) };
+        line.check().unwrap();
+        assert_eq!(line.voice, "woman1");
+        let english = Request { language: "en".into(), ..line.clone() };
+        assert_ne!(line.file(), english.file());
+        assert!(Request { language: "xx".into(), ..line }.check().is_err());
+    }
+
+    #[test]
+    fn slower_sound_keeps_its_pitch_and_loses_what_is_too_high() {
+        let tone = |pitch: f64| -> Vec<f32> {
+            (0..44_100).map(|i| (i as f64 / 44_100.0 * pitch * std::f64::consts::TAU).sin() as f32).collect()
+        };
+        let low = slower(&tone(1000.0), 44_100);
+        assert_eq!(low.len(), RATE as usize);
+        for (i, value) in low.iter().enumerate().skip(100).take(20_000) {
+            let expected = (i as f64 / RATE as f64 * 1000.0 * std::f64::consts::TAU).sin() as f32;
+            assert!((value - expected).abs() < 0.01, "{i} {value} {expected}");
+        }
+        let high = slower(&tone(15_000.0), 44_100);
+        assert!(high[100..20_000].iter().all(|v| v.abs() < 0.02));
     }
 
     #[test]

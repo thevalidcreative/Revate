@@ -33,7 +33,8 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 - *Copy the text in this picture* reads the words out of any screenshot or moment of a video, for pasting elsewhere
 - *Hide private details* reads the screen and covers keys, email addresses and card numbers. It can miss things, so check the result
 - Captions written from speech, with translation to English
-- A voiceover from typed text in seven voices, in English, made on your computer. It can also read your captions in place of your own voice
+- A voiceover from typed text in 31 languages, made on your computer. It can also read your captions in place of your own voice
+- Copies of a recording in 13 languages: speech, captions and callouts are translated and spoken on your computer, in time with the picture
 - One recording to landscape, vertical, square, GIF, an illustrated step-by-step guide, a clickable web demo, one tall screenshot of a page you scroll through, and an SRT file
 
 **Export** MP4, WebM, ProRes or GIF, up to 4K. The preview and the export are drawn by the same code, so they match.
