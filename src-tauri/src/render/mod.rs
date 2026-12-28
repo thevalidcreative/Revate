@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use rayon::prelude::*;
 
+use crate::ai::person::PersonFinder;
 use crate::edit::{parse_color, project_file, Edit, Overlay, Zoom};
 use crate::layout::{Layout, Rect, View};
 use crate::media::FrameSource;
@@ -66,6 +67,7 @@ pub struct Renderer {
     pictures: HashMap<String, Option<Image>>,
     title_bar: Option<Image>,
     has_camera: bool,
+    person: PersonFinder,
     /// Length of the recording.
     duration: f64,
     /// The picture a transition starts from, and its time.
@@ -120,6 +122,7 @@ impl Renderer {
             title_bar,
             has_camera: dir.join(crate::capture::session::CAMERA_FILE).exists(),
             held: None,
+            person: PersonFinder::default(),
             duration,
             edit,
             layout,
@@ -266,7 +269,28 @@ impl Renderer {
             canvas = self.turn(&canvas, outer, view.scale, &stage);
         }
         if let Some(camera) = camera {
-            self.draw_camera(&mut canvas, camera, pose.zoom, &stage);
+            let remove = self.edit.camera.background == "remove";
+            let changed = if remove || self.edit.camera.background == "blur" {
+                // Only as large as it will be shown.
+                let (w, h) = (camera.width as f64, camera.height as f64);
+                let needed = if stage.camera > 0.0 || stage.split > 0.0 {
+                    (self.layout.width as f64 / w).max(self.layout.height as f64 / h)
+                } else {
+                    self.short_side() * self.edit.camera.size / w.min(h)
+                };
+                let small = (needed < 0.9).then(|| {
+                    let whole = Rect { x: 0.0, y: 0.0, w, h };
+                    camera.resample(whole, (w * needed).ceil().max(2.0) as u32, (h * needed).ceil().max(2.0) as u32)
+                });
+                self.person
+                    .apply(small.as_ref().unwrap_or(camera), remove)
+                    .map_err(|error| eprintln!("[render] the webcam background stays: {error}"))
+                    .ok()
+            } else {
+                None
+            };
+            let cut_out = remove && changed.is_some();
+            self.draw_camera(&mut canvas, changed.as_deref().unwrap_or(camera), pose.zoom, &stage, cut_out);
         }
         self.draw_keys(&mut canvas, t);
         self.draw_captions(&mut canvas, source_time);
@@ -657,7 +681,7 @@ impl Renderer {
         }
     }
 
-    fn draw_camera(&self, canvas: &mut Image, camera: &Image, zoom: f64, stage: &Stage) {
+    fn draw_camera(&self, canvas: &mut Image, camera: &Image, zoom: f64, stage: &Stage, cut_out: bool) {
         let look = &self.edit.camera;
         // An otherwise hidden webcam grows out of its corner for its scenes.
         let presence = if look.visible { 1.0 - stage.screen } else { stage.camera.max(stage.split) };
@@ -694,7 +718,7 @@ impl Renderer {
         };
         let radius = mix(radius, goal_radius, k);
         let size = shape.w.min(shape.h);
-        if look.shadow > 0.0 && stage.camera < 0.98 {
+        if look.shadow > 0.0 && stage.camera < 0.98 && !cut_out {
             shadow(canvas, shape, radius, size * 0.12, look.shadow);
         }
         // Cover the shape without stretching.
@@ -710,6 +734,11 @@ impl Renderer {
                 let (pixels, _) = row.as_chunks_mut::<4>();
                 pixels.reverse();
             }
+        }
+        if cut_out {
+            // No bubble: just the person, standing on the video.
+            draw_sprite(canvas, &picture, shape.x, shape.y, 1.0);
+            return;
         }
         place_rounded(canvas, &picture, shape.x as i64, shape.y as i64, shape, radius);
         if look.border > 0.0 && stage.camera < 0.98 {

@@ -18,7 +18,7 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 - Ring, pulse and burst click effects, keyboard shortcut badges, click and typing sounds
 - Gradients, colours or your own picture behind the recording, with padding, rounded corners, shadow and border
 - A Mac, Windows or browser window drawn around the recording, with your own title or address
-- A webcam bubble you can drag, which can shrink while the video zooms
+- A webcam bubble you can drag, which can shrink while the video zooms, with the room behind you blurred or removed
 - Scenes that glide between layouts: webcam only, side by side, no webcam, or the recording turned in 3D
 - Seven looks between clips: cut, fade, black, white, push, wipe and zoom
 - Colour looks and correction for the recording and the webcam

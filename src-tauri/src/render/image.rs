@@ -7,7 +7,7 @@ use crate::edit::Grade;
 use crate::layout::Rect;
 
 /// 8-bit RGBA, no padding. Video pictures are opaque, sprites premultiplied.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
@@ -260,10 +260,14 @@ pub fn grade(image: &mut Image, look: &Grade) {
     let stride = image.stride().max(4);
     image.data.par_chunks_mut(stride).for_each(|row| {
         for p in row.chunks_exact_mut(4) {
+            if p[3] == 0 {
+                continue;
+            }
             let (r, g, b) = (red[p[0] as usize], green[p[1] as usize], blue[p[2] as usize]);
             let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            let alpha = p[3] as f32;
             for (out, value) in p.iter_mut().zip([r, g, b]) {
-                *out = (grey + (value - grey) * saturation).clamp(0.0, 255.0) as u8;
+                *out = (grey + (value - grey) * saturation).clamp(0.0, alpha) as u8;
             }
         }
     });

@@ -4,6 +4,7 @@
 //! model once, from a pinned address, checked against a known fingerprint.
 
 pub mod activity;
+pub mod person;
 pub mod secrets;
 pub mod speech;
 

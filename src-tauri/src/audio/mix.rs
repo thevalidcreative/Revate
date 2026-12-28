@@ -190,15 +190,15 @@ fn write_click_sounds(edit: &Edit, timeline: &Timeline, trail: &Trail, path: &Pa
     let mut hits: Vec<(f64, Vec<f32>)> = Vec::new();
     if cursor.click_sound {
         for click in &trail.clicks {
-            hits.extend(timeline.to_output(click.t).map(|t| (t, tick(2600.0, 0.9))));
-            hits.extend(timeline.to_output(click.up).map(|t| (t, tick(3500.0, 0.45))));
+            hits.extend(timeline.to_output(click.t).map(|t| (t, tick(&cursor.sound, 2600.0, 0.9))));
+            hits.extend(timeline.to_output(click.up).map(|t| (t, tick(&cursor.sound, 3500.0, 0.45))));
         }
     }
     if cursor.key_sound {
         for (i, key) in trail.keys.iter().enumerate() {
             // Real keys never sound identical.
             let pitch = 1100.0 + (i * 7919 % 13) as f32 * 45.0;
-            hits.extend(timeline.to_output(*key).map(|t| (t, tick(pitch, 0.5))));
+            hits.extend(timeline.to_output(*key).map(|t| (t, tick(&cursor.sound, pitch, 0.5))));
         }
     }
     if hits.is_empty() || cursor.sound_volume <= 0.0 {
@@ -225,19 +225,25 @@ fn write_click_sounds(edit: &Edit, timeline: &Timeline, trail: &Trail, path: &Pa
     Ok(true)
 }
 
-/// A short mechanical tick: a damped tone with a little noise at the start.
-fn tick(pitch: f32, level: f32) -> Vec<f32> {
+/// A short tick: a damped tone with a little noise at the start.
+fn tick(style: &str, pitch: f32, level: f32) -> Vec<f32> {
+    // How much hiss there is, how low it sounds and how fast it dies away.
+    let (hissing, pitch, decay) = match style {
+        "soft" => (0.12, pitch * 0.4, 0.8),
+        "pop" => (0.0, pitch * 0.22, 0.45),
+        _ => (0.45, pitch, 1.0),
+    };
     let mut noise = 0x2545_f491u32;
-    (0..(RATE as usize / 40))
+    (0..(RATE as usize / 25))
         .map(|i| {
             let t = i as f32 / RATE as f32;
             noise ^= noise << 13;
             noise ^= noise >> 17;
             noise ^= noise << 5;
-            let hiss = (noise as f32 / u32::MAX as f32 * 2.0 - 1.0) * (-t * 900.0).exp();
-            let tone = (t * pitch * std::f32::consts::TAU).sin() * (-t * 420.0).exp();
-            let body = (t * pitch * 0.31 * std::f32::consts::TAU).sin() * (-t * 260.0).exp();
-            (hiss * 0.45 + tone * 0.35 + body * 0.4) * level * 0.7
+            let hiss = (noise as f32 / u32::MAX as f32 * 2.0 - 1.0) * (-t * 900.0 * decay).exp();
+            let tone = (t * pitch * std::f32::consts::TAU).sin() * (-t * 420.0 * decay).exp();
+            let body = (t * pitch * 0.31 * std::f32::consts::TAU).sin() * (-t * 260.0 * decay).exp();
+            (hiss * hissing + tone * 0.35 + body * 0.4) * level * 0.7
         })
         .collect()
 }

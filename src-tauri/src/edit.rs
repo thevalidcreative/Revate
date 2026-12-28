@@ -114,6 +114,8 @@ document! {
         spotlight: bool = false,
         click_sound: bool = false,
         key_sound: bool = false,
+        /// `click`, `soft` or `pop`.
+        sound: String = "click".into(),
         sound_volume: f64 = 0.5,
     }
 }
@@ -152,6 +154,8 @@ document! {
 document! {
     Camera {
         visible: bool = true,
+        /// What to do with the room behind the person: `none`, `blur` or `remove`.
+        background: String = "none".into(),
         /// `circle`, `rounded` or `square`.
         shape: String = "circle".into(),
         /// Centre of the bubble on the canvas.

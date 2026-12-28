@@ -140,6 +140,7 @@ export interface Edit {
     spotlight: boolean;
     clickSound: boolean;
     keySound: boolean;
+    sound: string;
     soundVolume: number;
   };
   frame: {
@@ -163,6 +164,7 @@ export interface Edit {
   };
   camera: {
     visible: boolean;
+    background: string;
     shape: string;
     x: number;
     y: number;

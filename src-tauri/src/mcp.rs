@@ -100,7 +100,7 @@ fn tools() -> Value {
             "Change part of an edit. Pass only what changes, shaped like read_edit's `edit`; lists are replaced whole. \
              To edit zooms by hand, set zoom.auto to false and give zoom.items. \
              clips[].transition: cut, fade, black, white, push, wipe, zoom. \
-             scenes[].layout: normal, camera, split, screen, with turn and tilt from -1 to 1. \
+             camera.background: none, blur, remove. scenes[].layout: normal, camera, split, screen, with turn and tilt from -1 to 1. \
              frame.window: none, mac, windows, browser. frame.aspect: source, 16:9, 9:16, 1:1, 4:5, 4:3, 21:9. \
              overlays[].kind: text, arrow, box, spotlight, blur, pixelate, hide; \
              style: box, outline, plain; animation: fade, pop, slide, type.",

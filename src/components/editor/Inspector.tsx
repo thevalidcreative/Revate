@@ -573,6 +573,18 @@ function CursorPanel({ edit, change }: { edit: Edit; change: Change }) {
         <Toggle label="Show keyboard shortcuts" checked={edit.showKeys} onChange={(on) => change((d) => void (d.showKeys = on))} />
         <Toggle label="Click sounds" checked={cursor.clickSound} onChange={(clickSound) => set({ clickSound })} />
         <Toggle label="Typing sounds" checked={cursor.keySound} onChange={(keySound) => set({ keySound })} />
+        {(cursor.clickSound || cursor.keySound) && (
+          <Choice
+            label="Sound"
+            value={cursor.sound}
+            options={[
+              { value: "click", label: "Click" },
+              { value: "soft", label: "Soft" },
+              { value: "pop", label: "Pop" },
+            ]}
+            onChange={(sound) => set({ sound })}
+          />
+        )}
         <Slider label="Sound volume" value={cursor.soundVolume} disabled={!cursor.clickSound && !cursor.keySound} onChange={(soundVolume) => set({ soundVolume })} />
       </Section>
     </>
@@ -654,6 +666,16 @@ function CameraPanel({ project, edit, change }: InspectorProps) {
           { value: "square", label: "Square" },
         ]}
         onChange={(shape) => set({ shape })}
+      />
+      <Choice
+        label="Room behind you"
+        value={camera.background}
+        options={[
+          { value: "none", label: "Show" },
+          { value: "blur", label: "Blur" },
+          { value: "remove", label: "Remove" },
+        ]}
+        onChange={(background) => set({ background })}
       />
       <Choice
         label="Corner (or drag it in the preview)"
