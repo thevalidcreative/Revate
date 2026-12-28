@@ -43,6 +43,7 @@ jobs:
                     libgtk-3-dev libasound2-dev libpulse-dev cmake clang libclang-dev \
                     ffmpeg xvfb openbox xdotool xterm pulseaudio pulseaudio-utils \
                     imagemagick dbus-x11 libpipewire-0.3-dev \
+                    libayatana-appindicator3-dev \
                     mutter pipewire wireplumber dbus-user-session python3-gi foot
 
             - uses: pnpm/action-setup@v4
