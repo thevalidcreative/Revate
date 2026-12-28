@@ -177,13 +177,15 @@ async fn with_preview<T: Send + 'static>(
     .await
 }
 
-/// Save an edit and make the preview use it.
+/// Make the preview use an edit, and save it unless it is only a trial.
 #[tauri::command]
-pub async fn set_edit(state: State<'_, EditorState>, id: String, edit: Edit) -> Result<EditResult, String> {
+pub async fn set_edit(state: State<'_, EditorState>, id: String, edit: Edit, save: bool) -> Result<EditResult, String> {
     with_preview(&state, id, move |preview| {
         let duration = preview.screen.duration();
         let edit = edit.sanitized(duration);
-        edit.save(&preview.dir)?;
+        if save {
+            edit.save(&preview.dir)?;
+        }
         preview.renderer = Renderer::new(
             &preview.dir,
             edit.clone(),
@@ -204,7 +206,8 @@ pub async fn set_edit(state: State<'_, EditorState>, id: String, edit: Edit) -> 
     .await
 }
 
-/// One finished frame: width and height as little-endian u32, then RGBA.
+/// One finished frame, little-endian: width and height (u32), where the
+/// recording sits on it (x, y, width, height as f32), then RGBA.
 #[tauri::command]
 pub async fn preview_frame(
     state: State<'_, EditorState>,
@@ -216,9 +219,13 @@ pub async fn preview_frame(
         let at = preview.renderer.timeline.to_source(time);
         let camera = preview.camera.as_mut().map(|c| c.at(at)).transpose()?;
         let frame = preview.renderer.render(time, preview.screen.at(at)?, camera);
-        let mut out = Vec::with_capacity(frame.data.len() + 8);
+        let mut out = Vec::with_capacity(frame.data.len() + 24);
         out.extend(frame.width.to_le_bytes());
         out.extend(frame.height.to_le_bytes());
+        let screen = preview.renderer.screen_rect(time);
+        for value in [screen.x, screen.y, screen.w, screen.h] {
+            out.extend((value as f32).to_le_bytes());
+        }
         out.extend(frame.data);
         Ok(out)
     })

@@ -1,111 +1,80 @@
 import { useEffect, useState } from "react";
-import { Info, MonitorSpeaker, Terminal, Volume2 } from "lucide-react";
 
+import { Section } from "@/components/editor/controls";
 import { AppShell } from "@/components/Layout/AppShell";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { invoke } from "@tauri-apps/api/core";
-import { toast } from "sonner";
-import { Toaster } from "@/components/ui/sonner";
+import { isMac, systemCheck } from "@/lib/tauri";
+import type { SystemCheck } from "@/types/app";
 
-const BREW_BLACKHOLE = "brew install --cask blackhole-2ch";
+const SHORTCUTS: [string, string][] = [
+  ["Stop recording", "Shift + 2"],
+  ["Pause or resume", "Shift + 3"],
+  ["Mark this moment", "Shift + 4"],
+];
+const EDITOR_KEYS: [string, string][] = [
+  ["Play or pause", "Space"],
+  ["Split the clip", "S"],
+  ["Add a zoom", "Z"],
+  ["Delete the selection", "Delete"],
+  ["Step one frame, or a second with Shift", "← →"],
+];
 
-/**
- * Minimal settings screen. Two things live here for now:
- *  - the system-audio (BlackHole) setup instructions, and
- *  - the raw `ffmpeg -f avfoundation -list_devices` dump, which is the quickest
- *    way to debug an empty mic / system-audio dropdown.
- */
-export default function Settings() {
-  const [devices, setDevices] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        setDevices(await invoke<string>("list_capture_devices"));
-      } catch (err) {
-        setError(String(err));
-      }
-    })();
-  }, []);
-
-  const copyBrew = async () => {
-    try {
-      await navigator.clipboard.writeText(BREW_BLACKHOLE);
-      toast.success("Copied");
-    } catch {
-      toast.error("Could not access the clipboard");
-    }
-  };
-
+function Keys({ rows, prefix = "" }: { rows: [string, string][]; prefix?: string }) {
   return (
-    <AppShell>
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-6">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-          <h1 className="text-[15px] font-semibold tracking-tight">Settings</h1>
-
-          <Card className="border-border py-0 ring-1 ring-border">
-            <div className="flex items-start gap-3.5 px-3.5 py-3">
-              <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
-                <Volume2 className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-medium">System audio</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  macOS has no built-in loopback device. Install BlackHole, then
-                  select it in the recorder's “System audio” row.
-                </p>
-                <code className="mt-2 inline-block rounded-md bg-secondary px-2 py-1 text-[11px]">
-                  {BREW_BLACKHOLE}
-                </code>
-              </div>
-              <Button variant="outline" size="sm" onClick={copyBrew}>
-                Copy
-              </Button>
-            </div>
-
-            <Separator />
-
-            <div className="flex items-start gap-3.5 px-3.5 py-3">
-              <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
-                <MonitorSpeaker className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-medium">Permissions</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Revate needs <strong>Screen Recording</strong> and{" "}
-                  <strong>Microphone</strong> access. Grant both in System
-                  Settings → Privacy &amp; Security, then fully restart the app.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <h2 className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold tracking-tight">
-            <Terminal className="size-3.5 text-muted-foreground" />
-            Capture devices
-          </h2>
-
-          <Card className="border-border py-0 ring-1 ring-border">
-            <div className="flex items-start gap-2.5 px-3.5 py-3">
-              <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <p className="text-[11px] text-muted-foreground">
-                Raw output of{" "}
-                <code>ffmpeg -f avfoundation -list_devices true -i ""</code>.
-              </p>
-            </div>
-            <Separator />
-            <pre className="max-h-80 overflow-auto px-3.5 py-3 text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
-              {error ? `Error: ${error}` : devices || "Loading…"}
-            </pre>
-          </Card>
+    <dl className="grid grid-cols-[1fr_auto] gap-y-2 text-[12px]">
+      {rows.map(([label, keys]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd>{prefix + keys}</dd>
         </div>
-      </div>
-
-      <Toaster />
-    </AppShell>
+      ))}
+    </dl>
   );
 }
 
+export default function Settings() {
+  const [check, setCheck] = useState<SystemCheck | null>(null);
+  useEffect(() => {
+    systemCheck().then(setCheck).catch(console.error);
+  }, []);
+  return (
+    <AppShell>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-xl py-2">
+          <Section title="While recording, from any app">
+            <Keys rows={SHORTCUTS} prefix={isMac ? "⌘ + " : "Ctrl + "} />
+          </Section>
+          <Section title="In the editor">
+            <Keys rows={EDITOR_KEYS} />
+          </Section>
+          <Section title="Privacy">
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              Recordings, captions and scans stay on this computer. Revate only goes online to
+              download a caption or text-reading model the first time you use it. It notes when
+              you typed, but never which letters.
+            </p>
+          </Section>
+          {isMac && (
+            <Section title="Permissions">
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                In System Settings → Privacy &amp; Security, allow Revate under Screen Recording,
+                Accessibility and Input Monitoring, plus Microphone and Camera if you use them.
+                Then restart Revate.
+              </p>
+            </Section>
+          )}
+          <Section title="Status">
+            <p className="text-[12px] text-muted-foreground">
+              {!check
+                ? "Checking…"
+                : !check.ffmpeg
+                  ? "FFmpeg was not found, so recording and exporting will not work."
+                  : check.wayland
+                    ? "Wayland sessions cannot be recorded yet. Use an X11 session."
+                    : "Everything Revate needs is installed."}
+            </p>
+          </Section>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

@@ -100,6 +100,11 @@ impl Renderer {
         self.timeline.duration()
     }
 
+    /// Where the recording is on the canvas at `t`, zoom included.
+    pub fn screen_rect(&self, t: f64) -> Rect {
+        self.view(&self.motion.at(t)).rect(self.layout.screen)
+    }
+
     fn view(&self, pose: &Pose) -> View {
         self.layout.view(pose.zoom, pose.pan)
     }

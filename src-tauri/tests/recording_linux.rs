@@ -30,6 +30,10 @@ fn a_real_desktop_is_recorded_with_pause_sound_and_pointer() {
         eprintln!("skipped: REVATE_SCREEN_TEST is not set");
         return;
     }
+    let windows = revate_lib::capture::windows::list();
+    let terminal = windows.iter().find(|w| w.app == "XTerm").expect("the terminal is listed");
+    assert!(terminal.rect.x >= 100 && terminal.rect.width > 500, "{:?}", terminal.rect);
+
     let dir = std::env::temp_dir().join(format!("revate-real-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let screen = PixelRect::new(0, 0, 1280, 720);

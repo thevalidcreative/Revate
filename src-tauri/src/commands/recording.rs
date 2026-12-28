@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -25,7 +25,11 @@ pub const RECORDING_EVENT: &str = "recording-changed";
 const FAILED_EVENT: &str = "recording-failed";
 /// Problems to tell the user about once the editor is open.
 pub const NOTICES_FILE: &str = "notices.json";
+/// How long the system needs to take a hidden window off the screen.
+const HIDE_DELAY: Duration = Duration::from_millis(250);
 const CONTROLS_LABEL: &str = "controls";
+/// Size of the control bar, in logical pixels.
+const BAR: (f64, f64) = (296.0, 56.0);
 const MAIN_LABEL: &str = "main";
 
 #[derive(Debug, Clone, Serialize)]
@@ -122,19 +126,27 @@ pub async fn start_recording(
         }
         *phase = Phase::Starting;
     }
+    // Out of the way first, or the opening frames would show Revate itself.
+    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
+        let _ = main.hide();
+    }
+    let _ = blocking(|| Ok(std::thread::sleep(HIDE_DELAY))).await;
     let result = begin(&app, options).await;
     let mut phase = state.phase.lock().unwrap();
     match result {
         Ok(active) => {
+            let recorded = active.area;
             *phase = Phase::Recording(Box::new(active));
             drop(phase);
-            show_controls(&app);
-            crate::set_shortcuts(&app, true);
+            let shortcuts = crate::set_shortcuts(&app, true);
+            show_controls(&app, recorded, shortcuts);
             let _ = app.emit(RECORDING_EVENT, "recording");
             Ok(())
         }
         Err(error) => {
             *phase = Phase::Idle;
+            drop(phase);
+            show_main(&app);
             Err(error)
         }
     }
@@ -247,7 +259,7 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
     .await;
     let (take, tracker, notices) = opened?;
     let id = file_name(&dir);
-    Ok(ActiveTake { id, dir, take, tracker, banked_ms: 0.0, since: Some(Instant::now()), notices })
+    Ok(ActiveTake { id, dir, area, take, tracker, banked_ms: 0.0, since: Some(Instant::now()), notices })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -402,36 +414,65 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// Swap the recorder window for a small floating bar.
-fn show_controls(app: &AppHandle) {
-    const WIDTH: f64 = 296.0;
-    const HEIGHT: f64 = 56.0;
-    let mut builder = WebviewWindowBuilder::new(app, CONTROLS_LABEL, WebviewUrl::App("index.html?controls=1".into()))
+/// Open the small floating bar that stands in for the recorder window.
+///
+/// macOS and Windows leave it out of the video. Linux has no way to ask for
+/// that, so there it moves clear of the recorded area or, when everything is
+/// being recorded, starts minimised.
+fn show_controls(app: &AppHandle, recorded: PixelRect, shortcuts: bool) {
+    let builder = WebviewWindowBuilder::new(app, CONTROLS_LABEL, WebviewUrl::App("index.html?controls=1".into()))
         .title("Revate — Recording")
-        .inner_size(WIDTH, HEIGHT)
+        .inner_size(BAR.0, BAR.1)
         .decorations(false)
-        .resizable(false)
+        // GTK gives windows that cannot be resized a minimum of 200 pixels.
+        .resizable(cfg!(target_os = "linux"))
         .always_on_top(true)
-        .skip_taskbar(true)
+        .skip_taskbar(!cfg!(target_os = "linux"))
         .shadow(false)
         .transparent(true)
-        // Keeps the bar out of the video on macOS and Windows.
+        .visible(false)
         .content_protected(true);
-    if let Ok(Some(monitor)) = app.primary_monitor() {
-        let scale = monitor.scale_factor().max(1.0);
-        let (x, y) = (monitor.position().x as f64 / scale, monitor.position().y as f64 / scale);
-        let (w, h) = (monitor.size().width as f64 / scale, monitor.size().height as f64 / scale);
-        builder = builder.position(x + (w - WIDTH) / 2.0, y + h - HEIGHT - 72.0);
-    }
-    match builder.build() {
-        // Only hide the recorder once there is another way to stop.
-        Ok(_) => {
-            if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-                let _ = main.hide();
-            }
+    let window = match builder.build() {
+        Ok(window) => window,
+        Err(error) => {
+            eprintln!("[recording] the control bar could not open: {error}");
+            // Something on screen has to be able to stop the recording.
+            return show_main(app);
         }
-        Err(error) => eprintln!("[recording] the control bar could not open: {error}"),
+    };
+    let place = |m: &tauri::Monitor| {
+        let area = PixelRect::new(m.position().x, m.position().y, m.size().width, m.size().height);
+        (area, m.scale_factor())
+    };
+    let monitors: Vec<_> = app.available_monitors().unwrap_or_default().iter().map(place).collect();
+    let clear = bar_position(&monitors, recorded);
+    if let Some((x, y)) = clear.or_else(|| monitors.first().map(|&(m, scale)| bar_spots(m, scale)[0])) {
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
+    let _ = window.show();
+    // Without the shortcut the bar is the only way to stop, so it stays.
+    if cfg!(target_os = "linux") && clear.is_none() && shortcuts {
+        let _ = window.minimize();
+    }
+}
+
+/// Bottom and top centre of a display, for a bar's top left corner.
+fn bar_spots(display: PixelRect, scale: f64) -> [(i32, i32); 2] {
+    let (w, h, gap) = ((BAR.0 * scale) as i32, (BAR.1 * scale) as i32, (56.0 * scale) as i32);
+    let x = display.x + (display.width as i32 - w) / 2;
+    [(x, display.y + display.height as i32 - h - gap), (x, display.y + gap)]
+}
+
+/// A place for the bar that does not touch the recorded area, if there is one.
+fn bar_position(displays: &[(PixelRect, f64)], recorded: PixelRect) -> Option<(i32, i32)> {
+    displays.iter().flat_map(|&(d, scale)| bar_spots(d, scale).map(|spot| (spot, scale))).find_map(|((x, y), scale)| {
+        let (w, h) = ((BAR.0 * scale) as i32, (BAR.1 * scale) as i32);
+        let touches = x < recorded.x + recorded.width as i32
+            && x + w > recorded.x
+            && y < recorded.y + recorded.height as i32
+            && y + h > recorded.y;
+        (!touches).then_some((x, y))
+    })
 }
 
 fn close_controls(app: &AppHandle) {
@@ -455,4 +496,19 @@ pub async fn blocking<T: Send + 'static>(
         .await
         .map_err(|e| format!("a background task failed: {e}"))?
         .map_err(|e| format!("{e:#}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bar_keeps_clear_of_the_recording() {
+        let screen = (PixelRect::new(0, 0, 1920, 1080), 1.0);
+        let second = (PixelRect::new(1920, 0, 1920, 1080), 1.0);
+        assert_eq!(bar_position(&[screen], screen.0), None);
+        assert!(bar_position(&[screen, second], screen.0).unwrap().0 > 1920);
+        let lower_half = PixelRect::new(0, 540, 1920, 540);
+        assert!(bar_position(&[screen], lower_half).unwrap().1 < 540);
+    }
 }

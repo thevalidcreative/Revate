@@ -36,9 +36,10 @@ const SHORTCUTS: [(&str, &str); 3] = [
 ];
 
 /// Turn the shortcuts on for the length of a recording only, so they never take
-/// keys away from other apps the rest of the time.
-pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) {
+/// keys away from other apps the rest of the time. True when all of them work.
+pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) -> bool {
     let shortcuts = app.global_shortcut();
+    let mut all = true;
     for (keys, event) in SHORTCUTS {
         let result = if on {
             shortcuts.on_shortcut(keys, move |app, _, press| {
@@ -51,8 +52,10 @@ pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) {
         };
         if let (true, Err(error)) = (on, result) {
             eprintln!("[shortcuts] {keys} is not available: {error}");
+            all = false;
         }
     }
+    all
 }
 
 pub fn run() {

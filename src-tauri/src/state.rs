@@ -17,6 +17,8 @@ pub struct ActiveTake {
     pub banked_ms: f64,
     /// When the current stretch began; `None` while paused.
     pub since: Option<Instant>,
+    /// The recorded part of the desktop, in physical pixels.
+    pub area: crate::utils::capture_meta::PixelRect,
     pub notices: Vec<String>,
 }
 
