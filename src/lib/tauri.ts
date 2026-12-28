@@ -50,6 +50,8 @@ export const recordingStatus = () =>
   invoke<RecordingStatus>("recording_status");
 export const togglePause = () => invoke<void>("toggle_pause");
 export const markMoment = () => invoke<void>("mark_moment");
+export const canDraw = () => invoke<boolean>("can_draw");
+export const toggleDrawing = () => invoke<void>("toggle_drawing");
 export const stopRecording = () => invoke<void>("stop_recording");
 export const cancelRecording = () => invoke<void>("cancel_recording");
 

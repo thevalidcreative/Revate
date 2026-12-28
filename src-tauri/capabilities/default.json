@@ -6,6 +6,7 @@
     "editor",
     "projects",
     "controls",
+    "drawing",
     "prompter",
     "picker-*"
   ],

@@ -371,7 +371,7 @@ export default function Recorder() {
         <p className="text-[11px] text-muted-foreground">
           {wayland
             ? "Stop from the recording bar or your desktop’s screen sharing menu"
-            : "Stop from any app with Ctrl/⌘ + Shift + 2"}
+            : "Stop from any app with Ctrl + Shift + 2"}
         </p>
       </footer>
 

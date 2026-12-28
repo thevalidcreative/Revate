@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
+import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Bookmark, Pause, Play, Square, Trash2 } from "lucide-react";
+import { Bookmark, Pause, Pencil, Play, Square, Trash2 } from "lucide-react";
 
+import { INKS, INK_NAMES, savedInk, saveInk } from "@/lib/ink";
 import {
+  canDraw,
   cancelRecording,
   markMoment,
   recordingStatus,
   stopRecording,
+  toggleDrawing,
   togglePause,
   useAppEvent,
 } from "@/lib/tauri";
@@ -20,11 +24,13 @@ export default function Controls() {
   const [asking, setAsking] = useState(false);
   const [marked, setMarked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [drawable, setDrawable] = useState(false);
 
   useEffect(() => {
     // The page behind this window must not show through as a black box.
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
+    canDraw().then(setDrawable).catch(console.error);
     const timer = window.setInterval(() => {
       recordingStatus().then(setStatus).catch(console.error);
     }, 150);
@@ -49,6 +55,10 @@ export default function Controls() {
   };
   const stop = () => void run(stopRecording);
   const pause = () => void run(togglePause);
+  const draw = () => {
+    if (drawable) void run(toggleDrawing);
+  };
+  useAppEvent("shortcut-draw", draw);
   useAppEvent("shortcut-stop", stop);
   useAppEvent("shortcut-pause", pause);
   useAppEvent("shortcut-mark", mark);
@@ -85,7 +95,7 @@ export default function Controls() {
         </>
       ) : (
         <>
-          <button type="button" className={cn(button, "bg-red-600 text-white hover:bg-red-500")} title="Stop (Ctrl/⌘ Shift 2)" aria-label="Stop" disabled={finishing} onClick={stop}>
+          <button type="button" className={cn(button, "bg-red-600 text-white hover:bg-red-500")} title="Stop (Ctrl Shift 2)" aria-label="Stop" disabled={finishing} onClick={stop}>
             <Square className="size-3.5 fill-current" />
           </button>
           <span className="flex flex-1 items-center gap-2 pl-2">
@@ -93,17 +103,54 @@ export default function Controls() {
             <span className="text-[13px] font-medium tabular-nums">
               {finishing ? "Finishing…" : clock((status?.elapsedMs ?? 0) / 1000)}
             </span>
-            <span className="h-1 w-10 overflow-hidden rounded-full bg-white/15" aria-hidden>
-              <span
-                className="block h-full bg-emerald-400"
-                style={{ width: `${Math.min(1, Math.sqrt(status?.micLevel ?? 0) * 1.4) * 100}%` }}
-              />
-            </span>
+            {status?.drawing ? (
+              <span className="flex">
+                {INKS.map((ink, i) => (
+                  <button
+                    key={ink}
+                    type="button"
+                    className="grid h-9 w-4.5 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+                    title={`${INK_NAMES[i]} (${i + 1})`}
+                    aria-label={INK_NAMES[i]}
+                    aria-pressed={ink === savedInk()}
+                    onClick={() => {
+                      saveInk(ink);
+                      void emit("ink", ink);
+                    }}
+                  >
+                    <span
+                      className={cn("size-3 rounded-full", ink === savedInk() && "ring-2 ring-white ring-offset-1 ring-offset-[#18181d]")}
+                      style={{ background: ink }}
+                    />
+                  </button>
+                ))}
+              </span>
+            ) : (
+              <span className="h-1 w-10 overflow-hidden rounded-full bg-white/15" aria-hidden>
+                <span
+                  className="block h-full bg-emerald-400"
+                  style={{ width: `${Math.min(1, Math.sqrt(status?.micLevel ?? 0) * 1.4) * 100}%` }}
+                />
+              </span>
+            )}
           </span>
-          <button type="button" className={button} title="Pause or resume (Ctrl/⌘ Shift 3)" aria-label={paused ? "Resume" : "Pause"} disabled={finishing || busy} onClick={pause}>
+          <button type="button" className={button} title="Pause or resume (Ctrl Shift 3)" aria-label={paused ? "Resume" : "Pause"} disabled={finishing || busy} onClick={pause}>
             {paused ? <Play className="size-4 fill-current" /> : <Pause className="size-4 fill-current" />}
           </button>
-          <button type="button" className={cn(button, marked && "text-amber-400")} title="Mark this moment (Ctrl/⌘ Shift 4)" aria-label="Mark this moment" disabled={finishing} onClick={mark}>
+          {drawable && (
+            <button
+              type="button"
+              className={cn(button, status?.drawing && "bg-white text-black hover:bg-white/85 hover:text-black")}
+              title={status?.drawing ? "Stop drawing (Esc)" : "Draw on the screen (Ctrl Shift 5). Shift draws an arrow, Ctrl a box"}
+              aria-label="Draw on the screen"
+              aria-pressed={status?.drawing}
+              disabled={finishing || busy}
+              onClick={draw}
+            >
+              <Pencil className="size-4" />
+            </button>
+          )}
+          <button type="button" className={cn(button, marked && "text-amber-400")} title="Mark this moment (Ctrl Shift 4)" aria-label="Mark this moment" disabled={finishing} onClick={mark}>
             <Bookmark className={cn("size-4", marked && "fill-current")} />
           </button>
           <button type="button" className={button} title="Delete this recording" aria-label="Delete this recording" disabled={finishing} onClick={() => setAsking(true)}>

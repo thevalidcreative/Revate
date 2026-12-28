@@ -81,6 +81,18 @@ fn slot() -> &'static Mutex<Option<Active>> {
 /// forever: the stop never got to run.
 static RECORDING: AtomicBool = AtomicBool::new(false);
 
+/// The pointer is a pen: its clicks and the keys for it are not part of the demo.
+static DRAWING: AtomicBool = AtomicBool::new(false);
+
+pub fn set_drawing(on: bool) {
+    DRAWING.store(on, Ordering::SeqCst);
+}
+
+fn belongs_to_drawing(event: &rdev::EventType) -> bool {
+    use rdev::EventType::*;
+    matches!(event, ButtonPress(_) | ButtonRelease(_) | KeyPress(_) | Wheel { .. })
+}
+
 /// Result of the one-time listener start, cached for the process lifetime.
 ///
 /// `rdev::listen` returns nothing and only ever exits by panicking — which is
@@ -305,6 +317,10 @@ fn handle(event: rdev::EventType) {
         return;
     }
 
+    if DRAWING.load(Ordering::Relaxed) && belongs_to_drawing(&event) {
+        return;
+    }
+
     // Never let a panic in here kill the tap thread; a poisoned lock is treated
     // as "no recording", which is the safe answer.
     let Ok(mut guard) = slot().lock() else {
@@ -481,6 +497,14 @@ mod tests {
         let data = event.data.unwrap();
         assert_eq!((data.x, data.y), (Some(40.0), Some(60.0)));
         assert_eq!(event.kind, EventKind::CursorMove);
+    }
+
+    #[test]
+    fn a_pen_moves_but_does_not_click_or_type() {
+        use rdev::EventType::*;
+        assert!(belongs_to_drawing(&ButtonPress(rdev::Button::Left)) && belongs_to_drawing(&KeyPress(rdev::Key::Num1)));
+        // Letting go of the shortcut that took the pen out has to be noticed.
+        assert!(!belongs_to_drawing(&MouseMove { x: 1.0, y: 1.0 }) && !belongs_to_drawing(&KeyRelease(rdev::Key::ShiftLeft)));
     }
 
     #[test]

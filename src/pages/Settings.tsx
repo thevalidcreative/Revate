@@ -9,6 +9,7 @@ const SHORTCUTS: [string, string][] = [
   ["Stop recording", "Shift + 2"],
   ["Pause or resume", "Shift + 3"],
   ["Mark this moment", "Shift + 4"],
+  ["Draw on the screen", "Shift + 5"],
 ];
 const EDITOR_KEYS: [string, string][] = [
   ["Play or pause", "Space"],
@@ -41,7 +42,7 @@ export default function Settings() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-xl py-2">
           <Section title="While recording, from any app">
-            <Keys rows={SHORTCUTS} prefix={isMac ? "⌘ + " : "Ctrl + "} />
+            <Keys rows={SHORTCUTS} prefix="Ctrl + " />
           </Section>
           <Section title="In the editor">
             <Keys rows={EDITOR_KEYS} />

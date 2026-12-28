@@ -10,6 +10,7 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 - Pause, resume, mark a moment, and stop from any app with a shortcut
 - Screenshots that open in the same editor, and videos or pictures you already have
 - A teleprompter that scrolls while you record
+- Draw on the screen while recording: `Ctrl+Shift+5` takes the pen out, Shift draws an arrow, Ctrl a box, 1 to 4 pick a colour, and it all fades by itself
 - A recording cut short by a crash is repaired the next time you open Projects
 
 **Polish**
@@ -64,6 +65,7 @@ Recordings never leave your computer. Revate goes online only to download a capt
   - Stop from the recording bar or the desktop's screen sharing menu; `Ctrl+Shift+2` does not reach Revate there.
   - Desktops that can only draw the pointer into the picture, such as Sway, record without pointer effects.
 - "Window" records the place where the window is when you start, so keep it still and in front.
+- Drawing on the screen needs X11 with a compositor on Linux, which most desktops have on. The pencil is missing where it cannot work.
 - On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised. The teleprompter shows up too if it is over the part you record.
 - The cursor only changes shape over links and text on Windows and Linux.
 

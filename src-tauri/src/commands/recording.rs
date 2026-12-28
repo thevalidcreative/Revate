@@ -29,8 +29,9 @@ pub const NOTICES_FILE: &str = "notices.json";
 const HIDE_DELAY: Duration = Duration::from_millis(250);
 const CONTROLS_LABEL: &str = "controls";
 /// Size of the control bar, in logical pixels.
-const BAR: (f64, f64) = (296.0, 56.0);
+const BAR: (f64, f64) = (336.0, 56.0);
 const MAIN_LABEL: &str = "main";
+const DRAWING_LABEL: &str = "drawing";
 const PROMPTER_LABEL: &str = "prompter";
 
 #[derive(Debug, Clone, Serialize)]
@@ -454,13 +455,16 @@ pub struct RecordingStatus {
     pub phase: &'static str,
     pub elapsed_ms: f64,
     pub mic_level: f32,
+    /// The pen is out.
+    pub drawing: bool,
     /// The screen capture ended without being asked to.
     pub failed: bool,
 }
 
 #[tauri::command]
-pub fn recording_status(state: State<'_, RecordingState>) -> RecordingStatus {
-    let mut status = RecordingStatus { phase: "idle", elapsed_ms: 0.0, mic_level: 0.0, failed: false };
+pub fn recording_status(app: AppHandle, state: State<'_, RecordingState>) -> RecordingStatus {
+    let drawing = app.get_webview_window(DRAWING_LABEL).is_some();
+    let mut status = RecordingStatus { phase: "idle", elapsed_ms: 0.0, mic_level: 0.0, drawing, failed: false };
     // `try_lock`: pausing holds the lock while files close, and polling the
     // status must never make the window wait for that.
     let Ok(mut phase) = state.phase.try_lock() else {
@@ -523,6 +527,81 @@ pub fn mark_moment(state: State<'_, RecordingState>) {
     }
 }
 
+/// Whether a see-through window can be laid over the recording. Wayland does not
+/// let an app place one.
+#[tauri::command]
+pub fn can_draw() -> bool {
+    #[cfg(target_os = "linux")]
+    return !platform::is_wayland() && windows::is_composited();
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
+/// Take the pen out, or put it away. The window lies over the recorded area and
+/// is recorded with it.
+#[tauri::command]
+pub async fn toggle_drawing(app: AppHandle, state: State<'_, RecordingState>) -> Result<(), String> {
+    if app.get_webview_window(DRAWING_LABEL).is_some() {
+        close_drawing(&app);
+        return Ok(());
+    }
+    if !can_draw() {
+        return Err("drawing on the screen is not possible on this desktop".into());
+    }
+    let area = match &*state.phase.lock().unwrap() {
+        Phase::Recording(active) => active.area,
+        _ => return Err("nothing is being recorded".into()),
+    };
+    let window = WebviewWindowBuilder::new(&app, DRAWING_LABEL, WebviewUrl::App("index.html?drawing=1".into()))
+        .title("Revate — Drawing")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        // GTK gives windows that cannot be resized a size of their own.
+        .resizable(cfg!(target_os = "linux"))
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .accept_first_mouse(true)
+        .visible(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let at = tauri::PhysicalPosition::new(area.x, area.y);
+    let _ = window.set_position(at);
+    let _ = window.set_size(tauri::PhysicalSize::new(area.width, area.height));
+    let _ = window.show();
+    // Moving to a screen with another scale can change the size, and some
+    // desktops place a window only once it is shown.
+    let _ = window.set_position(at);
+    let _ = window.set_size(tauri::PhysicalSize::new(area.width, area.height));
+    let _ = window.set_focus();
+    crate::input::tracker::set_drawing(true);
+    Ok(())
+}
+
+fn close_drawing(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(DRAWING_LABEL) {
+        let _ = window.close();
+    }
+}
+
+/// Keeps the control bar in reach, and the clicks counted once drawing ends.
+pub fn drawing_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() != DRAWING_LABEL {
+        return;
+    }
+    match event {
+        tauri::WindowEvent::Destroyed => crate::input::tracker::set_drawing(false),
+        // The window in use rises above the bar; setting this again lifts it back.
+        tauri::WindowEvent::Focused(true) => {
+            if let Some(bar) = window.app_handle().get_webview_window(CONTROLS_LABEL) {
+                let _ = bar.set_always_on_top(false);
+                let _ = bar.set_always_on_top(true);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn take_active(state: &RecordingState) -> Result<ActiveTake, String> {
     let mut phase = state.phase.lock().unwrap();
     match std::mem::replace(&mut *phase, Phase::Finishing) {
@@ -541,6 +620,7 @@ fn take_active(state: &RecordingState) -> Result<ActiveTake, String> {
 #[tauri::command]
 pub async fn stop_recording(app: AppHandle, state: State<'_, RecordingState>) -> Result<(), String> {
     let mut active = take_active(&state)?;
+    close_drawing(&app);
     let _ = app.emit(RECORDING_EVENT, "finishing");
     let result = blocking(move || {
         let stopped = active.take.stop();
@@ -576,6 +656,7 @@ pub async fn stop_recording(app: AppHandle, state: State<'_, RecordingState>) ->
 #[tauri::command]
 pub async fn cancel_recording(app: AppHandle, state: State<'_, RecordingState>) -> Result<(), String> {
     let mut active = take_active(&state)?;
+    close_drawing(&app);
     let result = blocking(move || {
         let _ = active.take.stop();
         if let Some(tracker) = active.tracker.take() {

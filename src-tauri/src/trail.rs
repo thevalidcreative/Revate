@@ -118,6 +118,9 @@ impl Trail {
                                 let mut parts = held.clone();
                                 parts.push(pretty_key(&name));
                                 let label = parts.join(" + ");
+                                if steers_revate(&parts) {
+                                    continue;
+                                }
                                 // A held key repeats; one badge is enough.
                                 let repeat = out
                                     .shortcuts
@@ -174,6 +177,12 @@ impl Trail {
     }
 }
 
+/// Stop, pause, mark and draw are not part of what the recording shows.
+fn steers_revate(keys: &[String]) -> bool {
+    let has = |key: &str| keys.iter().any(|k| k == key);
+    keys.len() == 3 && has("Ctrl") && has("Shift") && ["2", "3", "4", "5"].iter().any(|k| has(k))
+}
+
 fn modifier(name: &str) -> Option<&'static str> {
     let mac = cfg!(target_os = "macos");
     if name.contains("Control") {
@@ -213,6 +222,14 @@ fn pretty_key(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_that_steer_revate_are_not_shown() {
+        let keys = |names: &[&str]| steers_revate(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+        assert!(keys(&["Shift", "Ctrl", "5"]) && keys(&["Ctrl", "Shift", "2"]));
+        assert!(!keys(&["Ctrl", "Shift", "6"]) && !keys(&["Ctrl", "2"]) && !keys(&["Ctrl", "Alt", "Shift", "2"]));
+    }
+
     use crate::events::reader::parse_lines;
     use crate::utils::capture_meta::PixelRect;
 

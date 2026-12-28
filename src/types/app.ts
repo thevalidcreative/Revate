@@ -48,6 +48,7 @@ export interface RecordingStatus {
   phase: "idle" | "starting" | "recording" | "paused" | "finishing";
   elapsedMs: number;
   micLevel: number;
+  drawing: boolean;
   failed: boolean;
 }
 

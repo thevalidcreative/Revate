@@ -28,6 +28,12 @@ pub fn list() -> Vec<WindowInfo> {
         .collect()
 }
 
+/// Whether windows can be see-through.
+#[cfg(target_os = "linux")]
+pub fn is_composited() -> bool {
+    system::is_composited()
+}
+
 /// The focused window's app and title.
 pub fn active() -> Option<(String, String)> {
     if super::platform::is_wayland() {
@@ -120,6 +126,17 @@ mod system {
             (types.is_empty() || ordinary.iter().filter_map(|n| self.atom(n)).any(|a| types.contains(&a)))
                 && !self.numbers(window, "_NET_WM_STATE").contains(&hidden)
         }
+    }
+
+    /// Without a compositor a transparent window is a black one.
+    pub fn is_composited() -> bool {
+        let owner = || {
+            let (x, screen) = x11rb::connect(None).ok()?;
+            let atom = x.intern_atom(false, format!("_NET_WM_CM_S{screen}").as_bytes()).ok()?.reply().ok()?.atom;
+            let owner = x.get_selection_owner(atom).ok()?.reply().ok()?.owner;
+            Some(owner)
+        };
+        owner().is_some_and(|owner| owner != 0)
     }
 
     pub fn windows() -> Vec<(u32, WindowInfo)> {

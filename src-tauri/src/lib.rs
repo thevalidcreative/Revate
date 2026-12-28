@@ -33,11 +33,13 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use state::RecordingState;
 
-/// Work anywhere while recording: `(keys, event)`.
-const SHORTCUTS: [(&str, &str); 3] = [
-    ("CommandOrControl+Shift+Digit2", "shortcut-stop"),
-    ("CommandOrControl+Shift+Digit3", "shortcut-pause"),
-    ("CommandOrControl+Shift+Digit4", "shortcut-mark"),
+/// Work anywhere while recording: `(keys, event)`. Control on macOS too, where
+/// Command + Shift + 3, 4 and 5 take screenshots.
+const SHORTCUTS: [(&str, &str); 4] = [
+    ("Control+Shift+Digit2", "shortcut-stop"),
+    ("Control+Shift+Digit3", "shortcut-pause"),
+    ("Control+Shift+Digit4", "shortcut-mark"),
+    ("Control+Shift+Digit5", "shortcut-draw"),
 ];
 
 /// Turn the shortcuts on for the length of a recording only, so they never take
@@ -78,6 +80,7 @@ pub fn run() {
         .manage(commands::editor::EditorState::default())
         .manage(commands::export::ExportState::default())
         .on_window_event(|window, event| {
+            commands::recording::drawing_event(window, event);
             // Tauri forgets a window before reporting it destroyed, so an empty
             // list means the last one has closed.
             if matches!(event, tauri::WindowEvent::Destroyed)
@@ -103,6 +106,8 @@ pub fn run() {
             commands::recording::recording_status,
             commands::recording::toggle_pause,
             commands::recording::mark_moment,
+            commands::recording::can_draw,
+            commands::recording::toggle_drawing,
             commands::recording::stop_recording,
             commands::recording::cancel_recording,
             commands::recording::take_picture,
