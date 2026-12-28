@@ -7,7 +7,7 @@ import { isLinux, togglePrompter, useAppEvent } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 
 const KEY = "prompter";
-const EMPTY = { text: "", size: 30, speed: 45, mirror: false };
+const EMPTY = { text: "", size: 30, speed: 15, mirror: false };
 
 function saved(): typeof EMPTY {
   try {
@@ -90,8 +90,8 @@ export default function Prompter() {
           <>
             {button(running ? "Pause" : "Scroll", running ? <Pause /> : <Play />, () => setRunning(!running))}
             {button("Back to the start", <RotateCcw />, () => page.current?.scrollTo({ top: 0 }))}
-            {button("Slower", <Turtle />, () => set({ speed: Math.max(10, state.speed - 8) }))}
-            {button("Faster", <Rabbit />, () => set({ speed: Math.min(240, state.speed + 8) }))}
+            {button("Slower", <Turtle />, () => set({ speed: Math.max(3, state.speed - 3) }))}
+            {button("Faster", <Rabbit />, () => set({ speed: Math.min(120, state.speed + 3) }))}
             {button("Edit the script", <Pencil />, () => {
               setRunning(false);
               setWriting(true);
