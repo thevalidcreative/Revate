@@ -10,6 +10,7 @@ import {
   ImagePlus,
   Mouse,
   Palette,
+  Scissors,
   Shapes,
   Sparkles,
   Trash2,
@@ -40,7 +41,7 @@ import {
   suggestPace,
   useAppEvent,
 } from "@/lib/tauri";
-import { clock, totalLength } from "@/lib/time";
+import { clock, cutRange, totalLength } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Edit, Overlay, OverlayKind, ProjectData, Zoom } from "@/types/app";
 
@@ -597,6 +598,19 @@ function CaptionsPanel(props: InspectorProps) {
               change((d) => void (d.captions.cues[index].text = event.target.value))
             }
           />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              onSelect(null);
+              change((d) => {
+                d.clips = cutRange(d.clips, cue.start, cue.end);
+                d.captions.cues.splice(index, 1);
+              });
+            }}
+          >
+            <Scissors /> Cut these words from the video
+          </Button>
         </Section>
       )}
       <Section title="Write captions from speech">

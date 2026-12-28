@@ -9,6 +9,7 @@ import {
   cancelExport,
   exportVideo,
   saveCaptions,
+  saveDemo,
   saveGuide,
   showInFolder,
   useAppEvent,
@@ -17,7 +18,7 @@ import { clock } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Edit, ExportSettings, ProjectData } from "@/types/app";
 
-type Output = "video" | "vertical" | "square" | "gif" | "guide" | "captions";
+type Output = "video" | "vertical" | "square" | "gif" | "guide" | "demo" | "captions";
 
 const OUTPUTS: { id: Output; label: string; hint: string }[] = [
   { id: "video", label: "Video", hint: "Exactly as in the preview" },
@@ -25,8 +26,11 @@ const OUTPUTS: { id: Output; label: string; hint: string }[] = [
   { id: "square", label: "Square video", hint: "1:1, follows the cursor" },
   { id: "gif", label: "GIF", hint: "Small and silent, for docs and chat" },
   { id: "guide", label: "Step-by-step guide", hint: "A web page with a picture per click" },
+  { id: "demo", label: "Clickable demo", hint: "A web page people click through themselves" },
   { id: "captions", label: "Caption file", hint: "SRT, for YouTube and others" },
 ];
+
+const NEEDS_CLICKS: Output[] = ["guide", "demo"];
 
 /** The same edit in another shape, following the action. */
 function reshaped(edit: Edit, aspect: string): Edit {
@@ -59,7 +63,7 @@ export function ExportDialog({
   const hasCaptions = edit.captions.cues.length > 0;
   const unavailable = (id: Output) =>
     (id === "captions" && !hasCaptions) ||
-    (id === "guide" && project.clicks.length === 0);
+    (NEEDS_CLICKS.includes(id) && project.clicks.length === 0);
 
   const make = async (id: Output): Promise<string> => {
     const settings: ExportSettings = {
@@ -81,6 +85,8 @@ export function ExportDialog({
         return video(edit, "", { format: "gif", resolution: 540, fps: 15, quality });
       case "guide":
         return saveGuide(project.id, edit, folder);
+      case "demo":
+        return saveDemo(project.id, edit, folder);
       case "captions":
         return saveCaptions(project.id, edit, folder);
     }
@@ -168,7 +174,7 @@ export function ExportDialog({
                   <span className="block text-[11px] text-muted-foreground">
                     {id === "captions" && !hasCaptions
                       ? "Write captions first"
-                      : id === "guide" && project.clicks.length === 0
+                      : NEEDS_CLICKS.includes(id) && project.clicks.length === 0
                         ? "Needs clicks in the recording"
                         : hint}
                   </span>
@@ -243,7 +249,7 @@ export function ExportDialog({
               <li key={path} className="flex items-center gap-2 text-[12px]">
                 <Check className="size-3.5 shrink-0 text-emerald-400" />
                 <span className="min-w-0 flex-1 truncate" title={path}>
-                  {id === "guide" ? label(id) : path.split(/[/\\]/).pop()}
+                  {NEEDS_CLICKS.includes(id) ? label(id) : path.split(/[/\\]/).pop()}
                 </span>
                 <Button
                   variant="outline"
@@ -272,7 +278,7 @@ export function ExportDialog({
                 <div className="h-full bg-[#8B5CF6]" style={{ width: `${progress.value * 100}%` }} />
               </div>
             </div>
-            {["guide", "captions"].includes(current) ? (
+            {["guide", "demo", "captions"].includes(current) ? (
               <Loader2 className="size-4 animate-spin" />
             ) : (
               <Button variant="outline" size="sm" onClick={() => void cancelExport()}>

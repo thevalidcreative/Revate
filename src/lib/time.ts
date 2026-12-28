@@ -60,3 +60,17 @@ export function splitAt(clips: Clip[], time: number): Clip[] {
       : [clip],
   );
 }
+
+/** Take a stretch of the recording out of the video. */
+export function cutRange(clips: Clip[], start: number, end: number): Clip[] {
+  const least = 0.05;
+  const kept = clips.flatMap((clip) => {
+    if (end <= clip.start || start >= clip.end) return [clip];
+    return [
+      { ...clip, end: Math.min(clip.end, start) },
+      { ...clip, start: Math.max(clip.start, end) },
+    ].filter((part) => part.end - part.start > least);
+  });
+  // Something has to be left to play.
+  return kept.length > 0 ? kept : clips;
+}

@@ -38,6 +38,7 @@ cpal = "0.17"
 # hound: WAV file reading/writing
 hound = "3.5"
 chrono = "0.4.45"
+dirs = "6"
 tauri-plugin-dialog = "2.8.1"
 rayon = { version = "1.12.0", default-features = false }
 regex = "1.13"
@@ -63,7 +64,7 @@ x11rb = { version = "0.13", features = ["xfixes"] }
 x-win = { version = "5.8.1", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 strip = true

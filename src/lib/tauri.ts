@@ -101,6 +101,8 @@ export const saveCaptions = (id: string, edit: Edit, folder: string) =>
   invoke<string>("save_captions", { id, edit, folder });
 export const saveGuide = (id: string, edit: Edit, folder: string) =>
   invoke<string>("save_guide", { id, edit, folder });
+export const saveDemo = (id: string, edit: Edit, folder: string) =>
+  invoke<string>("save_demo", { id, edit, folder });
 export const showInFolder = (path: string) =>
   invoke<void>("show_in_folder", { path });
 

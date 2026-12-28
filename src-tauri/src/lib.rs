@@ -7,6 +7,7 @@
 pub mod ai;
 pub mod audio;
 pub mod capture;
+pub mod cli;
 pub mod commands;
 pub mod edit;
 pub mod events;
@@ -59,6 +60,9 @@ pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) -> bool {
 }
 
 pub fn run() {
+    if let Some(code) = cli::run(std::env::args().skip(1).collect()) {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -110,6 +114,7 @@ pub fn run() {
             commands::export::save_picture,
             commands::export::save_captions,
             commands::export::save_guide,
+            commands::export::save_demo,
             commands::export::show_in_folder,
             commands::projects::open_projects_window,
             commands::projects::list_projects,

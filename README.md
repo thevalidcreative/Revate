@@ -1,120 +1,93 @@
 # Revate
 
-A local-first, open-source screen recorder and auto-editor that transforms raw screen captures into polished, shareable videos automatically.
+Record your screen and get a polished video: smooth zooms, a clean cursor, click effects, backgrounds and captions. Everything runs on your own computer, on Windows, macOS and Linux.
 
-## Overview
+## What it does
 
-Revate helps creators produce clean, engaging videos by automatically editing raw screen captures. It tracks user activity during recording and applies smart zooms, speed ramps, and sound effects to create a polished final product. Everything happens locally without complicated editing software or cloud uploads.
+**Record**
+- A whole screen, a window's area, or any part of the screen, at 30 or 60 frames per second
+- Microphone, computer audio and webcam, each kept as a separate track
+- Pause, resume, mark a moment, and stop from any app with a shortcut
+- A recording cut short by a crash is repaired the next time you open Projects
 
-## System Architecture
+**Polish**
+- Automatic zooms planned from your clicks and typing, or placed by hand
+- A redrawn cursor in five styles, with smoothing, motion blur, a press animation and a spotlight
+- Ring, pulse and burst click effects, keyboard shortcut badges, click and typing sounds
+- Gradients, colours or your own picture behind the recording, with padding, rounded corners and shadow
+- A webcam bubble you can drag, which can shrink while the video zooms
+- Text, arrows, boxes, spotlights, blur and solid covers
 
-```mermaid
-flowchart LR
-  UI["Frontend UI"]
-  Core["Rust Backend"]
-  FileSystem[("Local Storage")]
-  FFmpeg["FFmpeg Encoder"]
+**Save time**
+- *Tighten the pace* speeds through waiting, long typing and dead air
+- *Hide private details* reads the screen and covers keys, email addresses and card numbers. It can miss things, so check the result
+- Captions written from speech, with translation to English
+- One recording to landscape, vertical, square, GIF, an illustrated step-by-step guide, a clickable web demo and an SRT file
 
-  UI --> Core
-  Core --> FileSystem
-  Core --> FFmpeg
+**Export** MP4, WebM, ProRes or GIF, up to 4K. The preview and the export are drawn by the same code, so they match.
 
-  style UI fill:#1e1b4b,stroke:#6366f1,stroke-width:2px,color:#fff
-  style Core fill:#2e1065,stroke:#8b5cf6,stroke-width:2px,color:#fff
-  style FileSystem fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#fff
-  style FFmpeg fill:#451a03,stroke:#f59e0b,stroke-width:2px,color:#fff
-```
+## From the command line
 
-## Features
+Scripts and AI assistants can use recordings without opening a window:
 
-* **Auto-Zoom**: Automatically zooms into areas of interest based on mouse clicks and dwell time.
-
-```mermaid
-sequenceDiagram
-  actor User
-  participant Tracker as "Input Tracker"
-  participant Engine as "Zoom Engine"
-  participant Compositor
-
-  User->>Tracker: Clicks mouse on screen
-  Tracker->>Engine: Register click coordinates
-  Engine->>Engine: Calculate zoom bounds
-  Engine->>Compositor: Apply zoom transform to frames
-```
-
-* **Activity-Aware Speed Ramping**: Detects idle periods and automatically speeds up the footage to keep viewers engaged.
-
-```mermaid
-sequenceDiagram
-  actor User
-  participant Tracker as "Input Tracker"
-  participant Ramper as "Speed Ramper"
-  participant Encoder
-
-  User->>Tracker: Remains idle for threshold duration
-  Tracker->>Ramper: Flag inactivity period
-  Ramper->>Encoder: Increase playback speed for segment
-  User->>Tracker: Resumes typing or moving mouse
-  Ramper->>Encoder: Restore normal playback speed
-```
-
-* **Smart Redaction**: Allows users to mark sensitive areas during recording to automatically blur them in the final output.
-* **Auto-SFX**: Automatically mixes subtle click and typing sound effects into the final audio track for a more engaging presentation.
-* **Offline First**: All processing runs locally on the machine to guarantee data privacy.
-
-## Installation
-
-Follow these steps to set up the project locally.
-
-Clone the repository:
 ```bash
-git clone https://github.com/thevalidcode/Revate.git
+revate list
 ```
 
-Navigate into the project directory:
 ```bash
-cd Revate
+revate export <recording> --format gif --size 540 --output demo.gif
 ```
 
-Install the required dependencies:
+`revate help` lists everything. `<recording>` is an ID from `revate list`, or `latest`.
+
+## Privacy
+
+Recordings never leave your computer. Revate goes online only to download a caption or text-reading model the first time you use that feature. It records *when* you typed, for zooms and pacing, but not which letters; only shortcuts such as Ctrl+C are kept by name.
+
+## Known limits
+
+- Linux needs an X11 session. Wayland cannot be recorded yet.
+- "Window" records the place where the window is when you start, so keep it still and in front.
+- On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised.
+- The cursor only changes shape over links and text on Windows and Linux.
+
+## Build it yourself
+
+You need [Node.js](https://nodejs.org) 22, [pnpm](https://pnpm.io), [Rust](https://rustup.rs), CMake and Clang, plus [Tauri's system packages](https://v2.tauri.app/start/prerequisites/). On Linux also install `ffmpeg`, `libasound2-dev` and `libpulse-dev`.
+
 ```bash
 pnpm install
 ```
 
-Start the application in development mode:
 ```bash
 pnpm tauri dev
 ```
 
-## Usage
+To make an installer:
 
-Users can start a recording session by selecting their target display and clicking the record button. The application captures screen data, input events, and audio simultaneously. Once the recording is stopped, the editor interface opens automatically to handle the export process.
-
-To build the application for production release, use the following command:
 ```bash
 pnpm tauri build
 ```
 
-## Technologies Used
+## Tests
 
-| Technology | Description |
-|------------|-------------|
-| [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/) | Type-safe frontend development |
-| [![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactjs.org/) | User interface library |
-| [![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/) | High-performance backend engine |
-| [![Tauri](https://img.shields.io/badge/Tauri-FFC131?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app/) | Desktop application framework |
+```bash
+cd src-tauri && cargo test
+```
 
-## Contributing
+`scripts/test-linux-desktop.sh` starts a virtual desktop and records it for real. GitHub Actions does the same on Windows, macOS and Linux for every push.
 
-Contributions are welcome to help improve the project. Developers can submit pull requests with bug fixes, feature implementations, or documentation updates. Please ensure all new code follows the existing style guidelines and passes standard formatting checks.
+## How it fits together
+
+| Part | Job |
+|------|-----|
+| `src/` | The interface (React, TypeScript) |
+| `src-tauri/src/capture`, `audio`, `input` | Recording the screen, sound and pointer |
+| `src-tauri/src/edit.rs` | The edit: one JSON file next to each recording |
+| `src-tauri/src/plan.rs`, `motion.rs`, `timeline.rs` | Working out zooms, movement and cuts |
+| `src-tauri/src/render`, `export.rs` | Drawing frames and writing files |
+| `src-tauri/src/ai` | Captions and finding private details, on the device |
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](./LICENSE) file for complete details.
-
-## Author Info
-
-* LinkedIn: [https://linkedin.com/in/thevalidcode](https://linkedin.com/in/thevalidcode)
-* X: [https://x.com/thevalidcode](https://x.com/thevalidcode)
-
-[![Readme was generated by Dokugen](https://img.shields.io/badge/Readme%20was%20generated%20by-Dokugen-brightgreen)](https://dokugen.samueltuoyo.com)
+MIT, see [LICENSE](./LICENSE). Parts made by others are listed in [THIRD_PARTY.md](./THIRD_PARTY.md).

@@ -71,3 +71,15 @@ No helper or extra steps needed — Linux does not quarantine binaries.
 chmod +x Revate-*.AppImage
 ./Revate-*.AppImage
 ```
+
+The AppImage uses the FFmpeg installed on your system. If Revate says it is
+missing, install the `ffmpeg` package.
+
+**Debian or Ubuntu:** the `.deb` installs FFmpeg for you:
+
+```bash
+sudo apt install ./Revate_*.deb
+```
+
+Revate needs an X11 session. On a Wayland desktop, pick "Xorg" on the login
+screen.

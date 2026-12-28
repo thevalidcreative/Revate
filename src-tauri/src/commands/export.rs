@@ -36,7 +36,7 @@ pub struct Exported {
 }
 
 /// A file name that works on every system.
-fn safe_name(name: &str) -> String {
+pub fn safe_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '-' } else { c })
@@ -162,6 +162,18 @@ pub async fn save_guide(app: AppHandle, id: String, edit: Edit, folder: String) 
         let name = display_name(&edit, &id);
         let target = free_path(Path::new(&folder), &format!("{name} guide"), "");
         Ok(crate::guide::write(&dir, &edit, &name, &target)?.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Save a web page the viewer clicks through.
+#[tauri::command]
+pub async fn save_demo(app: AppHandle, id: String, edit: Edit, folder: String) -> Result<String, String> {
+    let dir = session_dir(&app, &id)?;
+    blocking(move || {
+        let name = display_name(&edit, &id);
+        let target = free_path(Path::new(&folder), &format!("{name} demo"), "");
+        Ok(crate::guide::write_demo(&dir, &edit, &name, &target)?.to_string_lossy().into_owned())
     })
     .await
 }

@@ -121,3 +121,20 @@ fn a_cancelled_export_leaves_nothing_behind() {
     assert!(!out.exists());
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn clicks_become_a_guide_and_a_demo() {
+    let dir = project("pages");
+    let mut edit = Edit::default();
+    edit.captions.cues = vec![Cue { start: 1.5, end: 2.5, text: "Press </script> save".into() }];
+    let guide = revate_lib::guide::write(&dir, &edit, "Demo", &dir.join("guide")).unwrap();
+    assert!(std::fs::read_to_string(guide).unwrap().contains("Press &lt;/script&gt; save"));
+    assert!(dir.join("guide/step-01.png").exists());
+
+    let demo = revate_lib::guide::write_demo(&dir, &edit, "Demo", &dir.join("demo")).unwrap();
+    let page = std::fs::read_to_string(demo).unwrap();
+    assert_eq!(page.matches("</script>").count(), 1, "caption text must not end the script");
+    // One screen before the click and one for the result.
+    assert!(dir.join("demo/screen-02.png").exists() && !dir.join("demo/screen-03.png").exists());
+    std::fs::remove_dir_all(dir).ok();
+}
