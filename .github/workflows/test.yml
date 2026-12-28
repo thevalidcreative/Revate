@@ -1,0 +1,113 @@
+# Builds and tests Revate on all three systems, including a real screen
+# recording and starting the real app.
+name: Test
+
+on:
+    push:
+        branches: [main, "claude/**"]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: test-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        name: ${{ matrix.name }}
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { name: Linux, os: ubuntu-24.04 }
+                    - { name: Windows, os: windows-latest }
+                    - { name: macOS, os: macos-latest }
+        defaults:
+            run:
+                shell: bash
+        env:
+            CARGO_INCREMENTAL: "0"
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Install Linux packages
+              if: runner.os == 'Linux'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y \
+                    libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev \
+                    libgtk-3-dev libasound2-dev libpulse-dev cmake clang libclang-dev \
+                    ffmpeg xvfb openbox xdotool xterm pulseaudio pulseaudio-utils \
+                    imagemagick dbus-x11
+
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+                  cache: pnpm
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cargo/registry/index/
+                      ~/.cargo/registry/cache/
+                      src-tauri/target/
+                  key: test-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+                  restore-keys: test-${{ runner.os }}-
+
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm run ffmpeg
+            - name: Build the interface
+              run: pnpm build
+
+            - name: Compile the app and its tests
+              working-directory: src-tauri
+              run: |
+                  cargo build --locked --features tauri/custom-protocol
+                  cargo test --locked --no-run --features tauri/custom-protocol
+
+            - name: Use the bundled FFmpeg
+              if: runner.os != 'Linux'
+              run: echo "REVATE_FFMPEG_DIR=$(node -p 'require("path").resolve("src-tauri/target/debug")')" >> "$GITHUB_ENV"
+
+            - name: Unit tests
+              working-directory: src-tauri
+              run: cargo test --locked --lib --features tauri/custom-protocol
+
+            - name: Export tests
+              if: ${{ !cancelled() }}
+              working-directory: src-tauri
+              run: cargo test --locked --test export --features tauri/custom-protocol
+
+            - name: Record the real screen (Linux)
+              if: ${{ !cancelled() && runner.os == 'Linux' }}
+              run: scripts/test-linux-desktop.sh
+
+            - name: Record the real screen
+              if: ${{ !cancelled() && runner.os != 'Linux' }}
+              working-directory: src-tauri
+              timeout-minutes: 5
+              env:
+                  REVATE_SCREEN_TEST: "1"
+              run: cargo test --locked --test recording_any --features tauri/custom-protocol -- --nocapture
+
+            - name: Start the real app
+              if: ${{ !cancelled() }}
+              timeout-minutes: 3
+              run: |
+                  if [ "$RUNNER_OS" = Linux ]; then
+                    scripts/test-linux-desktop.sh "$PWD/scripts/smoke-test-app.sh"
+                  else
+                    scripts/smoke-test-app.sh
+                  fi
+
+            - uses: actions/upload-artifact@v4
+              if: ${{ !cancelled() }}
+              with:
+                  name: screenshot-${{ runner.os }}
+                  path: screenshot.png
+                  if-no-files-found: warn

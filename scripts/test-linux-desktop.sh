@@ -27,4 +27,4 @@ xterm -geometry 100x30+100+100 & pids+=($!)
 sleep 1
 
 export REVATE_SCREEN_TEST=1
-if [ $# -gt 0 ]; then "$@"; else cargo test --test recording_linux -- --nocapture; fi
+if [ $# -gt 0 ]; then "$@"; else cargo test --test recording_linux --test recording_any -- --nocapture; fi
