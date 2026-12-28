@@ -23,9 +23,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { name: Linux, os: ubuntu-24.04 }
-                    - { name: Windows, os: windows-latest }
-                    - { name: macOS, os: macos-latest }
+                    - { name: Linux, os: ubuntu-24.04, bundles: deb }
+                    - { name: Windows, os: windows-latest, bundles: nsis }
+                    - { name: macOS, os: macos-latest, bundles: "app,dmg" }
         defaults:
             run:
                 shell: bash
@@ -111,3 +111,17 @@ jobs:
                   name: screenshot-${{ runner.os }}
                   path: screenshot.png
                   if-no-files-found: warn
+
+            - name: Build a test installer
+              if: ${{ !cancelled() }}
+              run: pnpm tauri build --debug --bundles ${{ matrix.bundles }}
+
+            - uses: actions/upload-artifact@v4
+              if: ${{ !cancelled() }}
+              with:
+                  name: installer-${{ runner.os }}
+                  path: |
+                      src-tauri/target/debug/bundle/deb/*.deb
+                      src-tauri/target/debug/bundle/nsis/*.exe
+                      src-tauri/target/debug/bundle/dmg/*.dmg
+                  if-no-files-found: error
