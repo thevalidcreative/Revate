@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { confirm } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Pencil, RefreshCw, Trash2, Video } from "lucide-react";
+import { confirm, open as chooseFile } from "@tauri-apps/plugin-dialog";
+import { FileUp, FolderOpen, Pencil, RefreshCw, Trash2, Video } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/Layout/AppShell";
@@ -11,9 +11,11 @@ import { cn } from "@/lib/utils";
 import {
   assetUrl,
   deleteProject,
+  importProject,
   listProjects,
   openEditor,
   renameProject,
+  useAppEvent,
 } from "@/lib/tauri";
 import type { ProjectInfo } from "@/types/app";
 
@@ -65,6 +67,29 @@ export default function Projects() {
     void openEditor(id).catch((error) => toast.error(String(error)));
   }, []);
 
+  /** How far an import has come, while one runs. */
+  const [importing, setImporting] = useState<number | null>(null);
+  useAppEvent<{ task: string; value: number }>("task-progress", (event) => {
+    if (event.task === "import") setImporting((old) => (old === null ? null : event.value));
+  });
+  const bringIn = async () => {
+    const path = await chooseFile({
+      filters: [
+        { name: "Videos and pictures", extensions: ["mp4", "mov", "mkv", "webm", "avi", "m4v", "png", "jpg", "jpeg"] },
+      ],
+    });
+    if (typeof path !== "string") return;
+    setImporting(0);
+    try {
+      open(await importProject(path));
+      await load();
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setImporting(null);
+    }
+  };
+
   const commitRename = useCallback(async (item: ProjectInfo, next: string) => {
     setRenaming(null);
     const name = next.trim();
@@ -101,6 +126,17 @@ export default function Projects() {
     <AppShell
       label="Projects"
       actions={
+        <>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={importing !== null}
+          onClick={() => void bringIn()}
+          className="h-7 gap-1.5 rounded-md px-2 text-[12px] font-medium"
+        >
+          <FileUp className="size-3.5" />
+          {importing === null ? "Import a file" : `Importing ${Math.round(importing * 100)}%`}
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -110,6 +146,7 @@ export default function Projects() {
           <RefreshCw className="size-3.5" />
           Refresh
         </Button>
+        </>
       }
     >
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4">

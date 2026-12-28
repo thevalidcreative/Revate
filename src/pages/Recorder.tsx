@@ -6,8 +6,10 @@ import {
   Circle,
   Crop,
   FolderOpen,
+  Image as ImageIcon,
   Mic,
   Monitor,
+  ScrollText,
   TriangleAlert,
   Volume2,
 } from "lucide-react";
@@ -26,6 +28,8 @@ import {
   openPicker,
   openProjectsWindow,
   startRecording,
+  takePicture,
+  togglePrompter,
   stopRecording,
   systemCheck,
   useAppEvent,
@@ -110,20 +114,32 @@ export default function Recorder() {
   const available = (devices: Device[], id: string) =>
     devices.some((device) => device.id === id) ? id : null;
 
+  const options = () => ({
+    displayIndex: display,
+    area: source === "area" ? area : null,
+    windowId: source === "window" ? windowId : null,
+    mic: available(mics, choices.mic),
+    systemAudio: available(systemAudio, choices.systemAudio),
+    camera: available(cameras, choices.camera),
+    fps: choices.fps,
+  });
   const begin = async () => {
     setStarting(true);
     try {
-      await startRecording({
-        displayIndex: display,
-        area: source === "area" ? area : null,
-        windowId: source === "window" ? windowId : null,
-        mic: available(mics, choices.mic),
-        systemAudio: available(systemAudio, choices.systemAudio),
-        camera: available(cameras, choices.camera),
-        fps: choices.fps,
-      });
+      await startRecording(options());
     } catch (error) {
       toast.error(String(error), { duration: 12000 });
+      setStarting(false);
+    }
+  };
+
+  const photograph = async () => {
+    setStarting(true);
+    try {
+      await takePicture(options());
+    } catch (error) {
+      toast.error(String(error), { duration: 12000 });
+    } finally {
       setStarting(false);
     }
   };
@@ -153,6 +169,15 @@ export default function Recorder() {
   return (
     <AppShell
       toolbar={
+        <>
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Read a script while you record"
+          onClick={() => void togglePrompter().catch((e) => toast.error(String(e)))}
+        >
+          <ScrollText /> Teleprompter
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -160,6 +185,7 @@ export default function Recorder() {
         >
           <FolderOpen /> Projects
         </Button>
+        </>
       }
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
@@ -287,6 +313,7 @@ export default function Recorder() {
       <footer className="flex shrink-0 flex-col items-center gap-2 border-t border-border py-4">
         {/* Normally the floating bar stops a recording; this is the way out if
             that bar could not open. */}
+        <div className="flex items-center gap-2.5">
         <Button
           size="lg"
           disabled={!recording && (!ready || starting || counting !== null)}
@@ -300,6 +327,18 @@ export default function Recorder() {
           <Circle className="size-3.5 fill-current" />
           {recording ? "Stop recording" : starting ? "Starting…" : "Start recording"}
         </Button>
+        <Button
+          variant="outline"
+          size="icon-lg"
+          className="size-11 rounded-full"
+          title="Take a screenshot"
+          aria-label="Take a screenshot"
+          disabled={recording || !ready || starting || counting !== null}
+          onClick={() => void photograph()}
+        >
+          <ImageIcon />
+        </Button>
+        </div>
         <p className="text-[11px] text-muted-foreground">
           Stop from any app with Ctrl/⌘ + Shift + 2
         </p>

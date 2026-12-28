@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { Edit, ProjectData, Zoom } from "@/types/app";
 
 export type Selection = {
-  kind: "clip" | "zoom" | "overlay" | "cue";
+  kind: "clip" | "zoom" | "scene" | "overlay" | "cue";
   index: number;
 } | null;
 
@@ -27,7 +27,7 @@ interface Props {
   onSeek: (time: number) => void;
   /** Move an item's edges to these recording times. */
   onRange: (
-    kind: "zoom" | "overlay" | "cue",
+    kind: "zoom" | "scene" | "overlay" | "cue",
     index: number,
     start: number,
     end: number,
@@ -43,6 +43,14 @@ const LABELS: Record<string, string> = {
   blur: "Blur",
   pixelate: "Pixelate",
   hide: "Hidden",
+  image: "Picture",
+};
+
+const SCENES: Record<string, string> = {
+  normal: "3D view",
+  camera: "Webcam only",
+  split: "Side by side",
+  screen: "No webcam",
 };
 
 /** Spread items over as few rows as possible without any overlapping. */
@@ -116,7 +124,7 @@ export function Timeline(props: Props) {
   };
 
   const item = (
-    kind: "zoom" | "overlay" | "cue",
+    kind: "zoom" | "scene" | "overlay" | "cue",
     index: number,
     range: { start: number; end: number },
     label: ReactNode,
@@ -223,7 +231,13 @@ export function Timeline(props: Props) {
               >
                 <Wave levels={props.levels} start={clip.start} end={clip.end} />
                 <span className="relative">
-                  {clip.speed !== 1 && `${clip.speed}×`}
+                  {[
+                    index > 0 && clip.transition !== "cut" && "⇄",
+                    clip.speed !== 1 && `${clip.speed}×`,
+                    clip.muted && "Muted",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 </span>
               </Block>
             );
@@ -250,6 +264,14 @@ export function Timeline(props: Props) {
             ),
           )}
         </Track>
+
+        {edit.scenes.length > 0 && (
+          <Track>
+            {edit.scenes.map((scene, index) =>
+              item("scene", index, scene, SCENES[scene.layout] ?? "Scene", "bg-sky-700 text-white"),
+            )}
+          </Track>
+        )}
 
         {rows(edit.overlays).map((row, i) => (
           <Track key={i}>

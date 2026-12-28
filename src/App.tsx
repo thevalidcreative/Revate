@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Controls from "./pages/Controls";
 import DisplayPicker from "./pages/DisplayPicker";
 import Editor from "./pages/Editor";
+import Prompter from "./pages/Prompter";
 import Projects from "./pages/Projects";
 import Recorder from "./pages/Recorder";
 import Settings from "./pages/Settings";
@@ -13,6 +14,7 @@ function Page() {
   const picker = params.get("picker");
   if (picker !== null) return <DisplayPicker index={Number(picker)} />;
   if (params.has("controls")) return <Controls />;
+  if (params.has("prompter")) return <Prompter />;
   if (params.has("projects")) return <Projects />;
   if (params.has("editor")) return <Editor sessionId={params.get("session") ?? ""} />;
   return (

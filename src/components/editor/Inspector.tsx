@@ -4,11 +4,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   Camera,
   Captions,
+  Clapperboard,
   Crop,
   EyeOff,
   Gauge,
   ImagePlus,
   Mouse,
+  Music,
   Palette,
   Scissors,
   Shapes,
@@ -32,9 +34,9 @@ import type { Selection } from "@/components/editor/Timeline";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/hooks/useEditor";
 import {
+  addFile,
   cancelTask,
   findSecrets,
-  importBackground,
   listPresets,
   makeCaptions,
   savePreset,
@@ -43,7 +45,7 @@ import {
 } from "@/lib/tauri";
 import { clock, cutRange, totalLength } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { Edit, Overlay, OverlayKind, ProjectData, Zoom } from "@/types/app";
+import type { Edit, Grade, Overlay, OverlayKind, ProjectData, Scene, Zoom } from "@/types/app";
 
 /** Same colours as `render/art.rs`, for the swatches. */
 const GRADIENTS: [string, string][] = [
@@ -63,6 +65,7 @@ const TABS = [
   { id: "look", label: "Look", icon: Palette },
   { id: "cursor", label: "Cursor", icon: Mouse },
   { id: "zoom", label: "Zoom", icon: ZoomIn },
+  { id: "scenes", label: "Scenes", icon: Clapperboard },
   { id: "camera", label: "Webcam", icon: Camera },
   { id: "sound", label: "Sound", icon: Volume2 },
   { id: "captions", label: "Captions", icon: Captions },
@@ -82,7 +85,7 @@ export interface InspectorProps {
   selection: Selection;
   onSelect: (selection: Selection) => void;
   /** Step past the fade-in of something just added at the playhead. */
-  onReveal: () => void;
+  onReveal: (seconds: number) => void;
   onRemove: () => void;
   onCrop: () => void;
   picking: boolean;
@@ -97,6 +100,7 @@ export function Inspector(props: InspectorProps) {
   const kind = selection?.kind;
   useEffect(() => {
     if (kind === "zoom") setTab("zoom");
+    if (kind === "scene") setTab("scenes");
     if (kind === "overlay") setTab("callouts");
     if (kind === "cue") setTab("captions");
   }, [kind, selection?.index]);
@@ -108,6 +112,7 @@ export function Inspector(props: InspectorProps) {
         {tab === "look" && <LookPanel {...props} />}
         {tab === "cursor" && <CursorPanel edit={edit} change={change} />}
         {tab === "zoom" && <ZoomPanel {...props} />}
+        {tab === "scenes" && <ScenesPanel {...props} />}
         {tab === "camera" && <CameraPanel {...props} />}
         {tab === "sound" && <SoundPanel {...props} />}
         {tab === "captions" && <CaptionsPanel {...props} />}
@@ -168,7 +173,134 @@ function ClipPanel({ edit, change, selection, onRemove }: InspectorProps) {
         }))}
         onChange={(speed) => change((d) => void (d.clips[index].speed = speed))}
       />
+      {index > 0 && (
+        <Choice
+          label="Transition into this clip"
+          columns={4}
+          value={clip.transition}
+          options={[
+            { value: "cut", label: "None" },
+            { value: "fade", label: "Fade" },
+            { value: "black", label: "Black" },
+            { value: "white", label: "White" },
+            { value: "push", label: "Push" },
+            { value: "wipe", label: "Wipe" },
+            { value: "zoom", label: "Zoom" },
+          ]}
+          onChange={(transition) => change((d) => void (d.clips[index].transition = transition))}
+        />
+      )}
+      <Toggle
+        label="Mute this clip"
+        checked={clip.muted}
+        onChange={(muted) => change((d) => void (d.clips[index].muted = muted))}
+      />
     </Section>
+  );
+}
+
+const PLAIN: Grade = { exposure: 0, contrast: 0, saturation: 0, warmth: 0, fade: 0 };
+const GRADES: [string, Grade][] = [
+  ["None", PLAIN],
+  ["Vivid", { ...PLAIN, contrast: 0.2, saturation: 0.35 }],
+  ["Warm", { ...PLAIN, warmth: 0.5, contrast: 0.08 }],
+  ["Cool", { ...PLAIN, warmth: -0.45, contrast: 0.08 }],
+  ["Film", { ...PLAIN, fade: 0.6, saturation: -0.2, warmth: 0.15 }],
+  ["Mono", { ...PLAIN, saturation: -1, contrast: 0.2 }],
+];
+
+function GradeSection({ value, onChange }: { value: Grade; onChange: (value: Grade) => void }) {
+  const same = (grade: Grade) =>
+    (Object.keys(PLAIN) as (keyof Grade)[]).every((key) => grade[key] === value[key]);
+  const signed = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}`;
+  const slider = (label: string, key: keyof Grade, min = -1) => (
+    <Slider label={label} min={min} step={0.02} format={signed} value={value[key]} onChange={(v) => onChange({ ...value, [key]: v })} />
+  );
+  return (
+    <Section title="Colour">
+      <Choice
+        columns={3}
+        value={GRADES.find(([, grade]) => same(grade))?.[0] ?? ""}
+        options={GRADES.map(([label]) => ({ value: label, label }))}
+        onChange={(label) => onChange(GRADES.find(([name]) => name === label)?.[1] ?? PLAIN)}
+      />
+      {slider("Brightness", "exposure")}
+      {slider("Contrast", "contrast")}
+      {slider("Saturation", "saturation")}
+      {slider("Warmth", "warmth")}
+      {slider("Fade", "fade", 0)}
+    </Section>
+  );
+}
+
+const SCENES: { label: string; hint: string; camera: boolean; scene: Partial<Scene> }[] = [
+  { label: "Webcam only", hint: "Fills the video", camera: true, scene: { layout: "camera" } },
+  { label: "Side by side", hint: "Screen and webcam", camera: true, scene: { layout: "split" } },
+  { label: "No webcam", hint: "Just the screen", camera: true, scene: { layout: "screen" } },
+  { label: "Turn left", hint: "3D view", camera: false, scene: { turn: -0.6, tilt: 0.15 } },
+  { label: "Turn right", hint: "3D view", camera: false, scene: { turn: 0.6, tilt: 0.15 } },
+  { label: "Lean back", hint: "3D view", camera: false, scene: { tilt: 0.7 } },
+];
+
+function ScenesPanel(props: InspectorProps) {
+  const { project, edit, change, selection, onSelect, onRemove, onReveal, sourceTime } = props;
+  const index = selection?.kind === "scene" ? selection.index : -1;
+  const chosen = edit.scenes[index];
+  const update = (values: Partial<Scene>) =>
+    change((d) => void Object.assign(d.scenes[index], values));
+  const add = (values: Partial<Scene>) => {
+    const start = Math.min(sourceTime, Math.max(0, project.duration - 0.6));
+    const next = edit.scenes.find((s) => s.start > start)?.start ?? project.duration;
+    if (edit.scenes.some((s) => start >= s.start && start < s.end) || next - start < 0.5) {
+      toast("There is already a scene here.");
+      return;
+    }
+    const scene = { start, end: Math.min(start + 4, next), layout: "normal", turn: 0, tilt: 0, ...values };
+    change((d) => {
+      d.scenes.push(scene);
+      d.scenes.sort((a, b) => a.start - b.start);
+    });
+    onSelect({ kind: "scene", index: edit.scenes.filter((s) => s.start < start).length });
+    onReveal(0.8);
+  };
+  const degrees = (v: number) => `${Math.round(v * 29)}°`;
+  return (
+    <>
+      {chosen && (
+        <Section title="Selected scene" action={<RemoveButton onClick={onRemove} />}>
+          {project.hasCamera && (
+            <Choice
+              label="Layout"
+              value={chosen.layout}
+              options={[
+                { value: "normal", label: "Normal" },
+                { value: "camera", label: "Webcam" },
+                { value: "split", label: "Split" },
+                { value: "screen", label: "Screen" },
+              ]}
+              onChange={(layout) => update({ layout })}
+            />
+          )}
+          <Slider label="Turn" min={-1} step={0.02} value={chosen.turn} format={degrees} onChange={(turn) => update({ turn })} />
+          <Slider label="Lean" min={-1} step={0.02} value={chosen.tilt} format={degrees} onChange={(tilt) => update({ tilt })} />
+        </Section>
+      )}
+      <Section title="Add a scene at the playhead">
+        <div className="grid grid-cols-2 gap-2">
+          {SCENES.filter((s) => project.hasCamera || !s.camera).map(({ label, hint, scene }) => (
+            <Button key={label} variant="outline" className="h-auto flex-col gap-0.5 py-2" onClick={() => add(scene)}>
+              <span className="text-[12px]">{label}</span>
+              <span className="text-[11px] font-normal text-muted-foreground">{hint}</span>
+            </Button>
+          ))}
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          {project.hasCamera
+            ? "The video glides into each scene and back out."
+            : "The video glides into each scene and back out. Record with a webcam for webcam scenes."}
+        </p>
+      </Section>
+    </>
   );
 }
 
@@ -188,7 +320,7 @@ function LookPanel({ project, edit, change, onCrop }: InspectorProps) {
     });
     if (typeof path !== "string") return;
     try {
-      set({ image: await importBackground(project.id, path), background: "image" });
+      set({ image: await addFile(project.id, path, "background"), background: "image" });
     } catch (error) {
       toast.error(String(error));
     }
@@ -206,6 +338,7 @@ function LookPanel({ project, edit, change, onCrop }: InspectorProps) {
     <>
       <Section title="Format">
         <Choice
+          columns={4}
           value={frame.aspect}
           options={[
             { value: "source", label: "Original" },
@@ -213,6 +346,8 @@ function LookPanel({ project, edit, change, onCrop }: InspectorProps) {
             { value: "9:16", label: "9:16" },
             { value: "1:1", label: "1:1" },
             { value: "4:5", label: "4:5" },
+            { value: "4:3", label: "4:3" },
+            { value: "21:9", label: "21:9" },
           ]}
           onChange={(aspect) =>
             // Tall formats are unreadable unless they follow the action.
@@ -294,9 +429,43 @@ function LookPanel({ project, edit, change, onCrop }: InspectorProps) {
               onChange={(radius) => set({ radius })}
             />
             <Slider label="Shadow" value={frame.shadow} onChange={(shadow) => set({ shadow })} />
+            <Slider label="Border" value={frame.border} onChange={(border) => set({ border })} />
+            {frame.border > 0 && (
+              <Color label="Border colour" value={frame.borderColor} onChange={(borderColor) => set({ borderColor })} />
+            )}
           </>
         )}
       </Section>
+
+      {frame.background !== "none" && !frame.fill && (
+        <Section title="Window around it">
+          <Choice
+            value={frame.window}
+            options={[
+              { value: "none", label: "None" },
+              { value: "mac", label: "Mac" },
+              { value: "windows", label: "Windows" },
+              { value: "browser", label: "Browser" },
+            ]}
+            onChange={(window) => set({ window })}
+          />
+          {frame.window !== "none" && (
+            <>
+              <input
+                className={fieldClass}
+                value={frame.title}
+                maxLength={90}
+                aria-label={frame.window === "browser" ? "Address" : "Window title"}
+                placeholder={frame.window === "browser" ? "Address, e.g. example.com" : "Window title"}
+                onChange={(event) => set({ title: event.target.value })}
+              />
+              <Toggle label="Light window" checked={frame.lightWindow} onChange={(lightWindow) => set({ lightWindow })} />
+            </>
+          )}
+        </Section>
+      )}
+
+      <GradeSection value={frame.grade} onChange={(grade) => set({ grade })} />
 
       <Section title="Presets">
         {Object.entries(presets).map(([key, preset]) => (
@@ -313,11 +482,14 @@ function LookPanel({ project, edit, change, onCrop }: InspectorProps) {
                     name: d.name,
                     clips: d.clips,
                     overlays: d.overlays,
+                    scenes: d.scenes,
+                    audio: { ...preset.audio, music: d.audio.music },
                     zoom: { ...preset.zoom, auto: d.zoom.auto, items: d.zoom.items },
                     captions: { ...preset.captions, cues: d.captions.cues },
                     frame: {
                       ...preset.frame,
                       crop: d.frame.crop,
+                      title: d.frame.title,
                       // Pictures live inside one project.
                       background: preset.frame.background === "image" ? "gradient" : preset.frame.background,
                       image: d.frame.image,
@@ -422,6 +594,7 @@ function ZoomPanel(props: InspectorProps) {
         <Section title="Selected zoom" action={<RemoveButton onClick={onRemove} />}>
           <Slider label="Level" min={1.1} max={4} step={0.05} value={chosen.level} format={(v) => `${v.toFixed(2)}×`} onChange={(level) => update({ level })} />
           <Toggle label="Follow the cursor" checked={chosen.follow} onChange={(follow) => update({ follow })} />
+          <Toggle label="Jump instead of gliding" checked={chosen.instant} onChange={(instant) => update({ instant })} />
           <Button variant={picking ? "default" : "outline"} size="sm" onClick={onPickFocus}>
             {picking ? "Click the preview…" : "Choose where to zoom"}
           </Button>
@@ -467,6 +640,7 @@ function CameraPanel({ project, edit, change }: InspectorProps) {
     ["↘", 0.88, 0.84],
   ];
   return (
+    <>
     <Section
       title="Webcam"
       action={<Toggle label="" checked={camera.visible} onChange={(visible) => set({ visible })} />}
@@ -499,6 +673,8 @@ function CameraPanel({ project, edit, change }: InspectorProps) {
       <Toggle label="Mirror" checked={camera.mirror} onChange={(mirror) => set({ mirror })} />
       <Toggle label="Shrink while zoomed in" checked={camera.shrinkOnZoom} onChange={(shrinkOnZoom) => set({ shrinkOnZoom })} />
     </Section>
+    <GradeSection value={camera.grade} onChange={(grade) => set({ grade })} />
+    </>
   );
 }
 
@@ -506,11 +682,21 @@ function SoundPanel({ project, edit, change }: InspectorProps) {
   const { audio } = edit;
   const set = (update: Partial<Edit["audio"]>) =>
     change((d) => void Object.assign(d.audio, update));
-  if (!project.hasSound) {
-    return <Empty>This recording has no sound. Click sounds are under Cursor.</Empty>;
-  }
   const single = !project.hasMic && !project.hasSystem;
+  const addMusic = async () => {
+    const path = await open({
+      filters: [{ name: "Music", extensions: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus"] }],
+    });
+    if (typeof path !== "string") return;
+    try {
+      set({ music: await addFile(project.id, path, "music") });
+    } catch (error) {
+      toast.error(String(error));
+    }
+  };
   return (
+    <>
+    {project.hasSound ? (
     <Section title="Sound">
       <Toggle label="Mute everything" checked={audio.muted} onChange={(muted) => set({ muted })} />
       {(project.hasMic || single) && (
@@ -529,6 +715,30 @@ function SoundPanel({ project, edit, change }: InspectorProps) {
         />
       )}
     </Section>
+    ) : (
+      <Empty>This recording has no sound of its own. Click sounds are under Cursor.</Empty>
+    )}
+    <Section
+      title="Music"
+      action={audio.music && <RemoveButton onClick={() => set({ music: null })} />}
+    >
+      <Button variant="outline" size="sm" onClick={() => void addMusic()}>
+        <Music /> {audio.music ? "Choose other music" : "Add music"}
+      </Button>
+      {audio.music ? (
+        <>
+          <Slider label="Volume" value={audio.musicVolume} disabled={audio.muted} onChange={(musicVolume) => set({ musicVolume })} />
+          {(project.hasMic || (single && project.hasSound)) && (
+            <Toggle label="Quieter while someone speaks" checked={audio.duck} disabled={audio.muted} onChange={(duck) => set({ duck })} />
+          )}
+        </>
+      ) : (
+        <p className="text-[11px] text-muted-foreground">
+          Repeats to the length of the video and fades out at the end.
+        </p>
+      )}
+    </Section>
+    </>
   );
 }
 
@@ -698,7 +908,7 @@ function CalloutsPanel(props: InspectorProps) {
   const chosen = edit.overlays[index];
   const update = (values: Partial<Overlay>) =>
     change((d) => void Object.assign(d.overlays[index], values));
-  const add = ({ kind, width, height }: (typeof CALLOUTS)[number]) => {
+  const add = ({ kind, width, height }: Omit<(typeof CALLOUTS)[number], "label">, file: string | null = null) => {
     const start = Math.min(sourceTime, Math.max(0, project.duration - 0.5));
     change((d) => {
       d.overlays.push({
@@ -711,11 +921,25 @@ function CalloutsPanel(props: InspectorProps) {
         height,
         text: kind === "text" ? "Your text" : "",
         color: kind === "text" ? "#ffffff" : "#ff5e7e",
+        style: "box",
+        animation: kind === "text" ? "pop" : "fade",
+        file,
         source: "",
       });
     });
     onSelect({ kind: "overlay", index: edit.overlays.length });
-    onReveal();
+    onReveal(kind === "text" ? 0.5 : 0.4);
+  };
+  const addPicture = async () => {
+    const path = await open({
+      filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg"] }],
+    });
+    if (typeof path !== "string") return;
+    try {
+      add({ kind: "image", width: 0.25, height: 0.25 }, await addFile(project.id, path, "picture"));
+    } catch (error) {
+      toast.error(String(error));
+    }
   };
   return (
     <>
@@ -732,6 +956,31 @@ function CalloutsPanel(props: InspectorProps) {
           {["text", "arrow", "box"].includes(chosen.kind) && (
             <Color label="Colour" value={chosen.color} onChange={(color) => update({ color })} />
           )}
+          {chosen.kind === "text" && (
+            <Choice
+              label="Style"
+              value={chosen.style}
+              options={[
+                { value: "box", label: "Box" },
+                { value: "outline", label: "Outline" },
+                { value: "plain", label: "Plain" },
+              ]}
+              onChange={(style) => update({ style })}
+            />
+          )}
+          {["text", "image"].includes(chosen.kind) && (
+            <Choice
+              label="Appears with"
+              value={chosen.animation}
+              options={[
+                { value: "fade", label: "Fade" },
+                { value: "pop", label: "Pop" },
+                { value: "slide", label: "Slide" },
+                ...(chosen.kind === "text" ? [{ value: "type", label: "Typing" }] : []),
+              ]}
+              onChange={(animation) => update({ animation })}
+            />
+          )}
           <p className="text-[11px] text-muted-foreground">
             Drag it in the preview to place it, and on the timeline to time it.
           </p>
@@ -744,6 +993,9 @@ function CalloutsPanel(props: InspectorProps) {
               {item.label}
             </Button>
           ))}
+          <Button variant="outline" size="sm" className="col-span-2" onClick={() => void addPicture()}>
+            <ImagePlus /> Picture or logo
+          </Button>
         </div>
       </Section>
       <Section title="Cover something up">

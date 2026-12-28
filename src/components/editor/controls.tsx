@@ -106,11 +106,14 @@ export function Choice<T extends string | number>({
   label,
   value,
   options,
+  columns,
   onChange,
 }: {
   label?: string;
   value: T;
   options: { value: T; label: ReactNode; title?: string }[];
+  /** Lay many options out in even rows. */
+  columns?: number;
   onChange: (value: T) => void;
 }) {
   return (
@@ -118,7 +121,10 @@ export function Choice<T extends string | number>({
       {label && (
         <p className="mb-1.5 text-[12px] text-muted-foreground">{label}</p>
       )}
-      <div className="flex flex-wrap gap-1 rounded-lg bg-secondary/60 p-0.5">
+      <div
+        className={cn("gap-1 rounded-lg bg-secondary/60 p-0.5", columns ? "grid" : "flex flex-wrap")}
+        style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+      >
         {options.map((option) => (
           <button
             key={option.value}

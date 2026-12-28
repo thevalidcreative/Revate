@@ -146,16 +146,22 @@ impl Motion {
                 focus.0 = focus.0.clamp(px - calm_x, px + calm_x);
                 focus.1 = focus.1.clamp(py - calm_y, py + calm_y);
             }
+            let jump = active != current
+                && (active.is_some_and(|a| zooms[a].instant)
+                    || (active.is_none() && current.is_some_and(|c| zooms[c].instant)));
             current = active;
             if active.is_some() || layout.pans() || i == 0 {
                 let target = layout.pan_to(level, focus.0, focus.1);
                 // Panning is invisible while nothing is zoomed, so start in place.
                 let hidden = !layout.pans() && zoom.value < 1.01;
-                if hidden || i == 0 {
+                if hidden || jump || i == 0 {
                     (pan_x, pan_y) = (Spring::at(target.0), Spring::at(target.1));
                 }
                 pan_x.step(target.0, omega, dt);
                 pan_y.step(target.1, omega, dt);
+            }
+            if jump {
+                zoom = Spring::at(level);
             }
             pose.zoom = zoom.step(level, omega, dt).max(1.0);
             pose.pan = (pan_x.value.clamp(0.0, 1.0), pan_y.value.clamp(0.0, 1.0));
@@ -203,7 +209,7 @@ mod tests {
     use crate::trail::{Click, Point};
 
     fn setup(edit: &Edit) -> (Layout, Timeline) {
-        let clip = Clip { start: 0.0, end: 10.0, speed: 1.0 };
+        let clip = Clip { end: 10.0, ..Clip::default() };
         (Layout::new(edit, (1920, 1080), None), Timeline::new(&[clip]))
     }
 
@@ -245,6 +251,16 @@ mod tests {
             assert!((now - last).abs() < 0.04, "jump at {i}");
             last = now;
         }
+    }
+
+    #[test]
+    fn an_instant_zoom_jumps_both_ways() {
+        let edit = Edit::default();
+        let (layout, timeline) = setup(&edit);
+        let zoom = Zoom { start: 1.0, end: 4.0, level: 2.0, instant: true, ..Zoom::default() };
+        let motion = Motion::solve(&edit, &[zoom], &Trail::default(), &timeline, &layout);
+        assert_eq!((motion.at(0.95).zoom, motion.at(1.05).zoom), (1.0, 2.0));
+        assert_eq!((motion.at(3.95).zoom, motion.at(4.05).zoom), (2.0, 1.0));
     }
 
     #[test]

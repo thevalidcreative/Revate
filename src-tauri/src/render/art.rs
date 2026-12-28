@@ -249,6 +249,46 @@ pub fn text(content: &str, style: &TextStyle) -> Image {
     )
 }
 
+/// The title bar of a window, for drawing around a recording.
+pub fn title_bar(kind: &str, light: bool, title: &str, width: f64, height: f64) -> Image {
+    let (fill, ink, field) =
+        if light { ("#eceef2", "#3b3f4a", "#ffffff") } else { ("#24252d", "#c9ccd6", "#15161b") };
+    let (h, middle) = (height, height / 2.0);
+    let size = h * if kind == "browser" { 0.34 } else { 0.42 };
+    let mut body = format!(r#"<rect width="{width}" height="{h}" fill="{fill}"/>"#);
+    if kind == "windows" {
+        let s = h * 0.13;
+        let at = |i: f64| width - h * (0.75 + 1.3 * i);
+        body.push_str(&format!(
+            r#"<path d="M{a} {t}L{b} {u}M{b} {t}L{a} {u}M{c} {t}H{d}V{u}H{c}ZM{e} {middle}H{f}" fill="none" stroke="{ink}" stroke-width="{w}"/>"#,
+            a = at(0.0) - s, b = at(0.0) + s, c = at(1.0) - s, d = at(1.0) + s, e = at(2.0) - s, f = at(2.0) + s,
+            t = middle - s, u = middle + s, w = h * 0.035,
+        ));
+    } else {
+        for (i, color) in ["#ff5f57", "#febc2e", "#28c840"].iter().enumerate() {
+            let x = h * (0.62 + 0.55 * i as f64);
+            body.push_str(&format!(r#"<circle cx="{x}" cy="{middle}" r="{}" fill="{color}"/>"#, h * 0.16));
+        }
+    }
+    let title: String = title.chars().take(90).collect();
+    let text = escape(&title);
+    let y = middle + size * 0.36;
+    let font = format!(r#"font-family="Inter" font-weight="500" font-size="{size}" fill="{ink}""#);
+    match kind {
+        "browser" => {
+            let (x, w) = (width * 0.2, width * 0.6);
+            body.push_str(&format!(
+                r#"<rect x="{x}" y="{}" width="{w}" height="{}" rx="{}" fill="{field}"/>"#,
+                h * 0.18, h * 0.64, h * 0.2
+            ));
+            body.push_str(&format!(r#"<text x="{}" y="{y}" text-anchor="middle" {font}>{text}</text>"#, width / 2.0));
+        }
+        "windows" => body.push_str(&format!(r#"<text x="{}" y="{y}" {font}>{text}</text>"#, h * 0.5)),
+        _ => body.push_str(&format!(r#"<text x="{}" y="{y}" text-anchor="middle" {font}>{text}</text>"#, width / 2.0)),
+    }
+    draw(&format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{h}">{body}</svg>"#), 1.0)
+}
+
 /// Keyboard shortcut badge; `size` is the letter height.
 pub fn keys(label: &str, size: f64) -> Image {
     let caps: Vec<&str> = label.split(" + ").collect();

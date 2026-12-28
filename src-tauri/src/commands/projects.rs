@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use crate::capture::session::{finish, is_unfinished};
-use crate::commands::editor::{chrome, display_name, session_dir};
+use crate::commands::editor::{chrome, display_name, report, session_dir, task, EditorState};
 use crate::commands::recording::blocking;
 use crate::edit::Edit;
 use crate::export::screen_file;
@@ -108,6 +108,22 @@ pub async fn rename_project(app: AppHandle, id: String, name: String) -> Result<
 pub async fn delete_project(app: AppHandle, id: String) -> Result<(), String> {
     let dir = session_dir(&app, &id)?;
     std::fs::remove_dir_all(&dir).map_err(|e| format!("the project could not be deleted: {e}"))
+}
+
+/// Make a project out of a video or picture. Returns its ID.
+#[tauri::command]
+pub async fn import_project(app: AppHandle, state: State<'_, EditorState>, path: String) -> Result<String, String> {
+    let dir = paths::new_project_dir(&app).map_err(|e| e.to_string())?;
+    let cancel = task(&state);
+    blocking(move || {
+        let progress = report(&app, "import", "work");
+        if let Err(error) = crate::import::import(&dir, Path::new(&path), &cancel, progress) {
+            std::fs::remove_dir_all(&dir).ok();
+            return Err(error);
+        }
+        Ok(dir.file_name().unwrap_or_default().to_string_lossy().into_owned())
+    })
+    .await
 }
 
 #[tauri::command]

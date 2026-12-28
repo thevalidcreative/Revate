@@ -114,9 +114,7 @@ pub async fn save_picture(app: AppHandle, id: String, edit: Edit, time: f64, fol
         let size = (screen.info.width, screen.info.height);
         let duration = screen.duration();
         let mut renderer = Renderer::new(&dir, edit, Trail::load(&dir), size, duration, None, 60.0);
-        let at = renderer.timeline.to_source(time);
-        let camera = camera.as_mut().map(|c| c.at(at)).transpose()?;
-        let frame = renderer.render(time, screen.at(at)?, camera);
+        let frame = renderer.frame(time, &mut screen, camera.as_mut())?;
         std::fs::create_dir_all(&folder)?;
         let path = free_path(Path::new(&folder), &name, "png");
         image::save_buffer(&path, &frame.data, frame.width, frame.height, image::ColorType::Rgba8)?;

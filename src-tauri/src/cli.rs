@@ -24,11 +24,15 @@ Revate
       --size <pixels>|source     Shorter side. Default: 1080 (GIF: 540)
       --fps <number>             Default: 60 (GIF: 15)
       --quality small|balanced|best
-      --aspect 16:9|9:16|1:1|4:5 Reshape and follow the cursor
+      --aspect 16:9|9:16|1:1|4:5|4:3|21:9
+                                 Reshape and follow the cursor
   revate guide <recording>       Save a step-by-step guide
       --output <folder>
   revate demo <recording>        Save a page people click through themselves
       --output <folder>
+  revate import <file>           Make a recording from a video or picture
+  revate mcp                     Let an AI assistant on this computer edit and
+                                 export recordings (Model Context Protocol)
 
 <recording> is an ID from `revate list`, `latest`, or a project folder.
 Existing files are not replaced.";
@@ -36,7 +40,7 @@ Existing files are not replaced.";
 /// Handle a command. `None` means there was none and the app should open.
 pub fn run(args: Vec<String>) -> Option<i32> {
     let command = args.first()?.clone();
-    if !["list", "export", "guide", "demo", "help", "--help", "-h", "--version"].contains(&command.as_str()) {
+    if !["list", "export", "guide", "demo", "import", "mcp", "help", "--help", "-h", "--version"].contains(&command.as_str()) {
         // Systems pass arguments of their own when opening an app.
         return None;
     }
@@ -46,6 +50,8 @@ pub fn run(args: Vec<String>) -> Option<i32> {
         "export" => export_command(&args[1..]),
         "guide" => page_command(&args[1..], "guide", crate::guide::write),
         "demo" => page_command(&args[1..], "demo", crate::guide::write_demo),
+        "import" => import_command(&args[1..]),
+        "mcp" => crate::mcp::serve(),
         "--version" => {
             println!("revate {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -73,9 +79,31 @@ fn attach_console() {
     }
 }
 
+fn root() -> Result<PathBuf> {
+    Ok(dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER).join("projects"))
+}
+
+/// Make a recording from a file. Returns its ID.
+pub fn import(file: &Path) -> Result<String> {
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let dir = root()?.join(format!("rec-{}-{:03}", stamp / 1000, stamp % 1000));
+    std::fs::create_dir_all(&dir)?;
+    if let Err(error) = crate::import::import(&dir, file, &AtomicBool::new(false), |_| {}) {
+        std::fs::remove_dir_all(&dir).ok();
+        return Err(error);
+    }
+    Ok(id_of(&dir))
+}
+
+fn import_command(args: &[String]) -> Result<()> {
+    let [file] = args else { bail!("which file? `revate import <file>`") };
+    println!("{}", import(Path::new(file))?);
+    Ok(())
+}
+
 /// Finished recordings, newest first. IDs start with the time they were made.
 fn projects() -> Result<Vec<PathBuf>> {
-    let root = dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER).join("projects");
+    let root = root()?;
     let mut found: Vec<PathBuf> = std::fs::read_dir(root)
         .into_iter()
         .flatten()
@@ -88,11 +116,11 @@ fn projects() -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-fn id_of(dir: &Path) -> String {
+pub fn id_of(dir: &Path) -> String {
     dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn find(name: &str) -> Result<PathBuf> {
+pub fn find(name: &str) -> Result<PathBuf> {
     let folder = PathBuf::from(name);
     if folder.is_dir() && screen_file(&folder).is_ok() {
         return Ok(folder);
@@ -108,7 +136,13 @@ fn find(name: &str) -> Result<PathBuf> {
 }
 
 fn list() -> Result<()> {
-    let rows: Vec<_> = projects()?
+    println!("{}", serde_json::to_string_pretty(&recordings()?)?);
+    Ok(())
+}
+
+/// What there is to work with.
+pub fn recordings() -> Result<Vec<serde_json::Value>> {
+    Ok(projects()?
         .iter()
         .filter_map(|dir| {
             let info = probe(&screen_file(dir).ok()?).ok()?;
@@ -121,9 +155,7 @@ fn list() -> Result<()> {
                 "height": info.height,
             }))
         })
-        .collect();
-    println!("{}", serde_json::to_string_pretty(&rows)?);
-    Ok(())
+        .collect())
 }
 
 /// The recording and its `--name value` options.
@@ -142,6 +174,12 @@ fn parse<'a>(args: &'a [String], allowed: &[&str]) -> Result<(&'a str, impl Fn(&
 }
 
 fn export_command(args: &[String]) -> Result<()> {
+    println!("{}", export_file(args)?.display());
+    Ok(())
+}
+
+/// `revate export`, returning where the video went.
+pub fn export_file(args: &[String]) -> Result<PathBuf> {
     let (name, option) =
         parse(args, &["--output", "--format", "--size", "--fps", "--quality", "--aspect"])?;
     let dir = find(name)?;
@@ -175,7 +213,7 @@ fn export_command(args: &[String]) -> Result<()> {
         },
     };
     if let Some(aspect) = option("--aspect") {
-        if !["16:9", "9:16", "1:1", "4:5"].contains(&aspect) {
+        if !["16:9", "9:16", "1:1", "4:5", "4:3", "21:9"].contains(&aspect) {
             bail!("{aspect} is not a shape Revate knows; see `revate help`");
         }
         edit.frame.aspect = aspect.into();
@@ -196,8 +234,7 @@ fn export_command(args: &[String]) -> Result<()> {
             eprintln!("{}%", tenth * 10);
         }
     })?;
-    println!("{}", output.display());
-    Ok(())
+    Ok(output)
 }
 
 type WritePage = fn(&Path, &Edit, &str, &Path) -> Result<PathBuf>;

@@ -53,6 +53,9 @@ export interface Clip {
   start: number;
   end: number;
   speed: number;
+  muted: boolean;
+  /** How the video gets here from the clip before. */
+  transition: string;
 }
 
 export interface Zoom {
@@ -62,6 +65,25 @@ export interface Zoom {
   follow: boolean;
   x: number;
   y: number;
+  instant: boolean;
+}
+
+/** A stretch with another arrangement of recording and webcam. */
+export interface Scene {
+  start: number;
+  end: number;
+  layout: string;
+  turn: number;
+  tilt: number;
+}
+
+/** Colour correction; everything is 0 when untouched. */
+export interface Grade {
+  exposure: number;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+  fade: number;
 }
 
 export interface Cue {
@@ -77,7 +99,8 @@ export type OverlayKind =
   | "spotlight"
   | "blur"
   | "pixelate"
-  | "hide";
+  | "hide"
+  | "image";
 
 export interface Overlay extends Rect {
   kind: OverlayKind;
@@ -85,6 +108,9 @@ export interface Overlay extends Rect {
   end: number;
   text: string;
   color: string;
+  style: string;
+  animation: string;
+  file: string | null;
   source: string;
 }
 
@@ -128,6 +154,12 @@ export interface Edit {
     padding: number;
     radius: number;
     shadow: number;
+    border: number;
+    borderColor: string;
+    window: string;
+    lightWindow: boolean;
+    title: string;
+    grade: Grade;
   };
   camera: {
     visible: boolean;
@@ -140,12 +172,16 @@ export interface Edit {
     shadow: number;
     border: number;
     borderColor: string;
+    grade: Grade;
   };
   audio: {
     mic: number;
     system: number;
     enhanceVoice: boolean;
     muted: boolean;
+    music: string | null;
+    musicVolume: number;
+    duck: boolean;
   };
   captions: {
     visible: boolean;
@@ -157,6 +193,7 @@ export interface Edit {
   };
   showKeys: boolean;
   overlays: Overlay[];
+  scenes: Scene[];
 }
 
 export interface ProjectData {

@@ -8,4 +8,5 @@ pub mod camera;
 pub mod platform;
 pub mod process;
 pub mod session;
+pub mod still;
 pub mod windows;

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use revate_lib::edit::{Clip, Cue, Edit, Overlay};
+use revate_lib::edit::{Clip, Cue, Edit, Overlay, Scene};
 use revate_lib::export::{export, ExportSettings, Format, Quality};
 use revate_lib::media::FrameSource;
 use revate_lib::utils::capture_meta::{write_capture_meta, CaptureMeta, PixelRect};
@@ -68,8 +68,8 @@ fn a_full_edit_exports_with_every_layer() {
     let dir = project("full");
     let mut edit = Edit::default();
     edit.clips = vec![
-        Clip { start: 0.0, end: 1.0, speed: 1.0 },
-        Clip { start: 1.5, end: 3.5, speed: 2.0 },
+        Clip { start: 0.0, end: 1.0, ..Clip::default() },
+        Clip { start: 1.5, end: 3.5, speed: 2.0, ..Clip::default() },
     ];
     edit.cursor.click_sound = true;
     edit.captions.cues = vec![Cue { start: 0.0, end: 4.0, text: "Hello there".into() }];
@@ -101,7 +101,7 @@ fn a_vertical_export_follows_the_pointer() {
 #[test]
 fn the_other_formats_work() {
     let dir = project("formats");
-    let edit = Edit { clips: vec![Clip { start: 1.0, end: 2.0, speed: 1.0 }], ..Edit::default() };
+    let edit = Edit { clips: vec![Clip { start: 1.0, end: 2.0, ..Clip::default() }], ..Edit::default() };
     for format in [Format::Gif, Format::Webm, Format::Mov] {
         let info = probe(&run(&dir, &edit, format, Some(240))).unwrap();
         assert_eq!(info.height, 240, "{format:?}");
@@ -137,4 +137,67 @@ fn clicks_become_a_guide_and_a_demo() {
     // One screen before the click and one for the result.
     assert!(dir.join("demo/screen-02.png").exists() && !dir.join("demo/screen-03.png").exists());
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn scenes_transitions_pictures_and_music_export_together() {
+    let dir = project("scenes");
+    // Music from any file with sound, pictures with see-through parts.
+    let music = revate_lib::import::add_file(&dir, &dir.join("mic.wav"), "music").unwrap();
+    let logo = dir.join("logo-original.png");
+    image::RgbaImage::from_pixel(40, 40, image::Rgba([0, 255, 0, 255])).save(&logo).unwrap();
+    let logo = revate_lib::import::add_file(&dir, &logo, "picture").unwrap();
+    let mut edit = Edit::default();
+    edit.zoom.enabled = false;
+    edit.clips = vec![
+        Clip { start: 0.0, end: 1.5, muted: true, ..Clip::default() },
+        Clip { start: 2.0, end: 4.0, transition: "push".into(), ..Clip::default() },
+    ];
+    edit.scenes = vec![Scene { start: 2.0, end: 4.0, layout: "camera".into(), ..Scene::default() }];
+    edit.frame.window = "browser".into();
+    edit.frame.title = "example.com".into();
+    edit.audio.music = Some(music);
+    edit.audio.mic = 0.0;
+    edit.audio.music_volume = 1.0;
+    edit.overlays = vec![Overlay {
+        kind: "image".into(),
+        end: 1.5,
+        x: 0.4,
+        y: 0.4,
+        width: 0.2,
+        height: 0.2,
+        file: Some(logo),
+        ..Overlay::default()
+    }];
+    let out = run(&dir, &edit, Format::Mp4, Some(360));
+    let info = probe(&out).unwrap();
+    assert!(info.has_audio && info.duration_ms.abs_diff(3500) < 80, "{info:?}");
+    let mut frames = FrameSource::open(&out, None, 30.0).unwrap();
+    let frame = frames.at(0.8).unwrap().clone();
+    let green = frame.data.chunks_exact(4).filter(|p| p[1] > 200 && p[0] < 60 && p[2] < 60).count();
+    assert!(green > 1500, "the picture is there: {green}");
+    let p = frames.at(2.8).unwrap().pixel(320, 60);
+    assert!(p[0] > 200 && p[1] < 60, "the webcam fills the video: {p:?}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn videos_and_pictures_can_be_imported() {
+    let source = project("import-from");
+    let film = run(&source, &Edit::default(), Format::Mp4, Some(240));
+    let picture = source.join("shot.png");
+    image::RgbaImage::from_pixel(321, 201, image::Rgba([9, 90, 200, 255])).save(&picture).unwrap();
+    for (file, ms, sound) in [(&film, 4000, true), (&picture, 5000, false)] {
+        let dir = std::env::temp_dir().join(format!("revate-imported-{}-{ms}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut last = 0.0;
+        revate_lib::import::import(&dir, file, &AtomicBool::new(false), |p| last = p).unwrap();
+        assert_eq!(last, 1.0);
+        let info = probe(&revate_lib::export::screen_file(&dir).unwrap()).unwrap();
+        assert!(info.duration_ms.abs_diff(ms) < 100, "{info:?}");
+        assert_eq!(dir.join("mic.wav").exists(), sound);
+        assert!(!Edit::load(&dir).name.is_empty());
+        std::fs::remove_dir_all(dir).ok();
+    }
+    std::fs::remove_dir_all(source).ok();
 }

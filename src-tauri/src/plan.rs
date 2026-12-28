@@ -73,6 +73,7 @@ pub fn plan_zooms(trail: &Trail, strength: f64, duration: f64) -> Vec<Zoom> {
             follow: true,
             x: (group.x.0 + group.x.1) / 2.0,
             y: (group.y.0 + group.y.1) / 2.0,
+            instant: false,
         });
     }
     zooms.retain(|z| z.end - z.start > 0.2);
@@ -167,7 +168,7 @@ pub fn plan_pace(trail: &Trail, activity: &Activity, duration: f64) -> Vec<Clip>
         let speed = if end - start >= minimum { speed } else { 1.0 };
         match clips.last_mut() {
             Some(last) if last.speed == speed => last.end = end,
-            _ => clips.push(Clip { start, end, speed }),
+            _ => clips.push(Clip { start, end, speed, ..Clip::default() }),
         }
         i = j;
     }

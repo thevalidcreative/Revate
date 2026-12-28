@@ -55,7 +55,7 @@ export function splitAt(clips: Clip[], time: number): Clip[] {
     source > clip.start + 0.05 && source < clip.end - 0.05
       ? [
           { ...clip, end: source },
-          { ...clip, start: source },
+          { ...clip, start: source, transition: "cut" },
         ]
       : [clip],
   );
@@ -68,7 +68,7 @@ export function cutRange(clips: Clip[], start: number, end: number): Clip[] {
     if (end <= clip.start || start >= clip.end) return [clip];
     return [
       { ...clip, end: Math.min(clip.end, start) },
-      { ...clip, start: Math.max(clip.start, end) },
+      { ...clip, start: Math.max(clip.start, end), transition: "cut" },
     ].filter((part) => part.end - part.start > least);
   });
   // Something has to be left to play.

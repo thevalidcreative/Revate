@@ -216,9 +216,7 @@ pub async fn preview_frame(
 ) -> Result<tauri::ipc::Response, String> {
     let bytes = with_preview(&state, id, move |preview| {
         let time = if time.is_finite() { time.clamp(0.0, preview.renderer.duration()) } else { 0.0 };
-        let at = preview.renderer.timeline.to_source(time);
-        let camera = preview.camera.as_mut().map(|c| c.at(at)).transpose()?;
-        let frame = preview.renderer.render(time, preview.screen.at(at)?, camera);
+        let frame = preview.renderer.frame(time, &mut preview.screen, preview.camera.as_mut())?;
         let mut out = Vec::with_capacity(frame.data.len() + 24);
         out.extend(frame.width.to_le_bytes());
         out.extend(frame.height.to_le_bytes());
@@ -272,7 +270,7 @@ pub async fn waveform(app: AppHandle, id: String) -> Result<Vec<f32>, String> {
     .await
 }
 
-fn task(state: &EditorState) -> Arc<AtomicBool> {
+pub fn task(state: &EditorState) -> Arc<AtomicBool> {
     let mut slot = state.cancel.lock().unwrap();
     slot.store(true, Ordering::Relaxed);
     *slot = Arc::new(AtomicBool::new(false));
@@ -284,7 +282,7 @@ pub fn cancel_task(state: State<'_, EditorState>) {
     state.cancel.lock().unwrap().store(true, Ordering::Relaxed);
 }
 
-fn report(app: &AppHandle, name: &'static str, phase: &'static str) -> impl FnMut(f64) + 'static {
+pub fn report(app: &AppHandle, name: &'static str, phase: &'static str) -> impl FnMut(f64) + 'static {
     let app = app.clone();
     let mut last = -1.0;
     move |value: f64| {
@@ -360,19 +358,11 @@ pub async fn find_secrets(
     .await
 }
 
-/// Copy a picture into the project so the edit keeps working if the original moves.
+/// Copy a picture or music into the project. Returns its file name there.
 #[tauri::command]
-pub async fn import_background(app: AppHandle, id: String, path: String) -> Result<String, String> {
+pub async fn add_file(app: AppHandle, id: String, path: String, kind: String) -> Result<String, String> {
     let dir = session_dir(&app, &id)?;
-    blocking(move || {
-        let picture = crate::render::load_picture(Path::new(&path))
-            .ok_or_else(|| anyhow::anyhow!("that picture could not be read; use a PNG or JPEG"))?;
-        let stamp = chrono::Utc::now().timestamp_millis();
-        let name = format!("background-{stamp}.png");
-        image::save_buffer(dir.join(&name), &picture.data, picture.width, picture.height, image::ColorType::Rgba8)?;
-        Ok(name)
-    })
-    .await
+    blocking(move || crate::import::add_file(&dir, Path::new(&path), &kind)).await
 }
 
 fn presets_file(app: &AppHandle) -> Result<PathBuf, String> {
@@ -399,6 +389,9 @@ pub fn save_preset(app: AppHandle, name: String, edit: Option<Edit>) -> Result<B
             edit.zoom.items.clear();
             edit.zoom.auto = true;
             edit.frame.crop = None;
+            edit.frame.title.clear();
+            edit.scenes.clear();
+            edit.audio.music = None;
             presets.insert(name.trim().chars().take(60).collect(), edit);
         }
         None => {
@@ -452,6 +445,7 @@ pub async fn open_editor(app: AppHandle, id: String) -> Result<(), String> {
             let _ = window.set_focus();
         }
     }
+    crate::commands::recording::close_prompter(&app);
     if let Some(main) = app.get_webview_window(MAIN_LABEL) {
         let _ = main.close();
     }

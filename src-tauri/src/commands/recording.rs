@@ -31,6 +31,7 @@ const CONTROLS_LABEL: &str = "controls";
 /// Size of the control bar, in logical pixels.
 const BAR: (f64, f64) = (296.0, 56.0);
 const MAIN_LABEL: &str = "main";
+const PROMPTER_LABEL: &str = "prompter";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AudioDevice {
@@ -157,7 +158,16 @@ fn primary_scale(displays: &[crate::commands::displays::DisplayRect]) -> f64 {
     displays.iter().find(|d| d.is_primary).map_or(1.0, |d| d.scale_factor)
 }
 
-async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, String> {
+/// The display the options mean, with its bounds, its recordable part and the
+/// area to record.
+struct Target {
+    displays: Vec<crate::commands::displays::DisplayRect>,
+    bounds: PixelRect,
+    full: PixelRect,
+    area: PixelRect,
+}
+
+async fn target(app: &AppHandle, options: &RecordOptions) -> Result<Target, String> {
     let displays = list_display_rects(app.clone()).await?;
     let mut display = displays
         .get(options.display_index)
@@ -198,6 +208,11 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
         Some(rect) => normalize_area(rect, bounds).ok_or("the selected area is too small")?,
         None => full,
     };
+    Ok(Target { displays, bounds, full, area })
+}
+
+async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, String> {
+    let Target { displays, bounds, full, area } = target(app, &options).await?;
     let fps = options.fps.clamp(10, 120);
     let dir = paths::new_project_dir(app).map_err(|e| e.to_string())?;
     let display_count = displays.len();
@@ -260,6 +275,91 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
     let (take, tracker, notices) = opened?;
     let id = file_name(&dir);
     Ok(ActiveTake { id, dir, area, take, tracker, banked_ms: 0.0, since: Some(Instant::now()), notices })
+}
+
+/// Photograph the chosen part of the screen and open it in the editor.
+#[tauri::command]
+pub async fn take_picture(
+    app: AppHandle,
+    state: State<'_, RecordingState>,
+    options: RecordOptions,
+) -> Result<(), String> {
+    if !matches!(*state.phase.lock().unwrap(), Phase::Idle) {
+        return Err("a recording is in progress".into());
+    }
+    let target = target(&app, &options).await?;
+    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
+        let _ = main.hide();
+    }
+    close_prompter(&app);
+    let dir = paths::new_project_dir(&app).map_err(|e| e.to_string())?;
+    let id = file_name(&dir);
+    let source = ScreenSource {
+        display_index: options.display_index,
+        display_count: target.displays.len(),
+        display: target.full,
+        area: target.area,
+        fps: 30,
+        draw_cursor: false,
+    };
+    let taken = blocking({
+        let dir = dir.clone();
+        move || {
+            std::thread::sleep(HIDE_DELAY);
+            let picture = dir.join("screenshot.png");
+            crate::capture::still::take(&source, &picture)?;
+            crate::import::import(&dir, &picture, &Default::default(), |_| {})?;
+            // The folder's date is a better name than the file's.
+            let mut edit = crate::edit::Edit::load(&dir);
+            edit.name = chrono::Local::now().format("Screenshot %d %b %Y, %H:%M").to_string();
+            edit.save(&dir)
+        }
+    })
+    .await;
+    let opened = match taken {
+        Ok(()) => crate::commands::editor::open_editor(app.clone(), id).await,
+        Err(error) => {
+            std::fs::remove_dir_all(&dir).ok();
+            Err(error)
+        }
+    };
+    if opened.is_err() {
+        show_main(&app);
+    }
+    opened
+}
+
+/// Its script is saved, so nothing is lost.
+pub fn close_prompter(app: &AppHandle) {
+    if let Some(prompter) = app.get_webview_window(PROMPTER_LABEL) {
+        let _ = prompter.close();
+    }
+}
+
+/// Open the teleprompter, or close it when it is open.
+#[tauri::command]
+pub async fn toggle_prompter(app: AppHandle) -> Result<(), String> {
+    if let Some(open) = app.get_webview_window(PROMPTER_LABEL) {
+        return open.close().map_err(|e| e.to_string());
+    }
+    let mut builder =
+        WebviewWindowBuilder::new(&app, PROMPTER_LABEL, WebviewUrl::App("index.html?prompter=1".into()))
+            .title("Revate — Teleprompter")
+            .inner_size(560.0, 300.0)
+            .min_inner_size(320.0, 180.0)
+            .decorations(false)
+            .always_on_top(true)
+            // Leaves it out of the video on macOS and Windows.
+            .content_protected(true);
+    // Under the webcam, so reading looks like looking at the audience.
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let left = monitor.position().x as f64 / scale;
+        let top = monitor.position().y as f64 / scale;
+        let width = monitor.size().width as f64 / scale;
+        builder = builder.position(left + (width - 560.0) / 2.0, top + 32.0);
+    }
+    builder.build().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Clone, Serialize)]

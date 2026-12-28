@@ -46,6 +46,10 @@ fn steps(edit: &Edit, trail: &Trail, renderer: &Renderer, duration: f64) -> Resu
 fn plain(edit: &Edit) -> Edit {
     let mut edit = edit.clone();
     edit.camera.visible = false;
+    edit.scenes.clear();
+    for clip in &mut edit.clips {
+        clip.transition = "cut".into();
+    }
     edit.captions.visible = false;
     edit.cursor.hide_idle = false;
     edit.cursor.motion_blur = 0.0;

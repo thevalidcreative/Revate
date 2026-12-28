@@ -38,6 +38,9 @@ export const listWindows = () => invoke<WindowInfo[]>("list_windows");
 
 export const startRecording = (options: RecordOptions) =>
   invoke<void>("start_recording", { options });
+export const takePicture = (options: RecordOptions) =>
+  invoke<void>("take_picture", { options });
+export const togglePrompter = () => invoke<void>("toggle_prompter");
 export const recordingStatus = () =>
   invoke<RecordingStatus>("recording_status");
 export const togglePause = () => invoke<void>("toggle_pause");
@@ -68,8 +71,12 @@ export const findSecrets = (
   wanted: { keys: boolean; emails: boolean; cards: boolean },
 ) => invoke<Overlay[]>("find_secrets", { id, wanted });
 export const cancelTask = () => invoke<void>("cancel_task");
-export const importBackground = (id: string, path: string) =>
-  invoke<string>("import_background", { id, path });
+/** Copy a file into the project; gives its name there. */
+export const addFile = (
+  id: string,
+  path: string,
+  kind: "background" | "picture" | "music",
+) => invoke<string>("add_file", { id, path, kind });
 export const listPresets = () => invoke<Record<string, Edit>>("list_presets");
 export const savePreset = (name: string, edit: Edit | null) =>
   invoke<Record<string, Edit>>("save_preset", { name, edit });
@@ -107,6 +114,9 @@ export const showInFolder = (path: string) =>
   invoke<void>("show_in_folder", { path });
 
 export const openProjectsWindow = () => invoke<void>("open_projects_window");
+/** Make a project from a video or picture; gives its ID. */
+export const importProject = (path: string) =>
+  invoke<string>("import_project", { path });
 export const listProjects = () => invoke<ProjectInfo[]>("list_projects");
 export const renameProject = (id: string, name: string) =>
   invoke<void>("rename_project", { id, name });
@@ -127,3 +137,4 @@ export function useAppEvent<T>(name: string, handler: (payload: T) => void) {
 }
 
 export const isMac = navigator.userAgent.includes("Mac");
+export const isLinux = navigator.userAgent.includes("Linux");

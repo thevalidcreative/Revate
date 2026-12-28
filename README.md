@@ -8,15 +8,22 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 - A whole screen, a window's area, or any part of the screen, at 30 or 60 frames per second
 - Microphone, computer audio and webcam, each kept as a separate track
 - Pause, resume, mark a moment, and stop from any app with a shortcut
+- Screenshots that open in the same editor, and videos or pictures you already have
+- A teleprompter that scrolls while you record
 - A recording cut short by a crash is repaired the next time you open Projects
 
 **Polish**
 - Automatic zooms planned from your clicks and typing, or placed by hand
 - A redrawn cursor in five styles, with smoothing, motion blur, a press animation and a spotlight
 - Ring, pulse and burst click effects, keyboard shortcut badges, click and typing sounds
-- Gradients, colours or your own picture behind the recording, with padding, rounded corners and shadow
+- Gradients, colours or your own picture behind the recording, with padding, rounded corners, shadow and border
+- A Mac, Windows or browser window drawn around the recording, with your own title or address
 - A webcam bubble you can drag, which can shrink while the video zooms
-- Text, arrows, boxes, spotlights, blur and solid covers
+- Scenes that glide between layouts: webcam only, side by side, no webcam, or the recording turned in 3D
+- Seven looks between clips: cut, fade, black, white, push, wipe and zoom
+- Colour looks and correction for the recording and the webcam
+- Text that fades, pops, slides or types itself, plus pictures, arrows, boxes, spotlights, blur and solid covers
+- Music that repeats to fit, fades out, and gets quieter while you speak
 
 **Save time**
 - *Tighten the pace* speeds through waiting, long typing and dead air
@@ -38,6 +45,8 @@ revate list
 revate export <recording> --format gif --size 540 --output demo.gif
 ```
 
+`revate mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, so an assistant such as Claude can edit your recordings, look at the result and export it. Add it to an assistant as a local server with the command `revate` and the argument `mcp`. Revate itself sends nothing, but the assistant sees the edits and pictures it asks for, and may send them to its own provider.
+
 `revate help` lists everything. `<recording>` is an ID from `revate list`, or `latest`.
 
 ## Privacy
@@ -48,7 +57,7 @@ Recordings never leave your computer. Revate goes online only to download a capt
 
 - Linux needs an X11 session. Wayland cannot be recorded yet.
 - "Window" records the place where the window is when you start, so keep it still and in front.
-- On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised.
+- On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised. The teleprompter shows up too if it is over the part you record.
 - The cursor only changes shape over links and text on Windows and Linux.
 
 ## Build it yourself

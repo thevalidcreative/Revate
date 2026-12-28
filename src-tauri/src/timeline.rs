@@ -2,6 +2,19 @@
 
 use crate::edit::Clip;
 
+/// Seconds a transition between clips takes.
+const TRANSITION: f64 = 0.55;
+
+/// A transition in progress.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Passage {
+    pub kind: String,
+    /// 0–1.
+    pub progress: f64,
+    /// The last moment of the clip before, on the finished video.
+    pub from: f64,
+}
+
 /// The kept clips laid end to end.
 #[derive(Debug, Clone)]
 pub struct Timeline {
@@ -27,6 +40,19 @@ impl Timeline {
     /// Length of the finished video.
     pub fn duration(&self) -> f64 {
         self.duration
+    }
+
+    /// The transition playing at `t`. The clip before holds its last picture, so
+    /// transitions neither shorten the video nor move the sound.
+    pub fn passage(&self, t: f64) -> Option<Passage> {
+        let index = self.clips.partition_point(|(_, start)| *start <= t).checked_sub(1).filter(|i| *i > 0)?;
+        let (clip, start) = &self.clips[index];
+        if clip.transition == "cut" {
+            return None;
+        }
+        let length = TRANSITION.min((clip.end - clip.start) / clip.speed);
+        let progress = (t - start) / length;
+        (progress < 1.0).then(|| Passage { kind: clip.transition.clone(), progress, from: (start - 1e-4).max(0.0) })
     }
 
     pub fn clips(&self) -> impl Iterator<Item = &Clip> {
@@ -73,7 +99,7 @@ mod tests {
     use super::*;
 
     fn timeline() -> Timeline {
-        let clip = |start, end, speed| Clip { start, end, speed };
+        let clip = |start, end, speed| Clip { start, end, speed, ..Clip::default() };
         Timeline::new(&[clip(1.0, 3.0, 1.0), clip(5.0, 9.0, 2.0)])
     }
 
@@ -90,6 +116,19 @@ mod tests {
         assert_eq!(line.to_output(7.0), Some(3.0));
         assert_eq!(line.to_output(4.0), None);
         assert_eq!(line.to_source(99.0), 9.0);
+    }
+
+    #[test]
+    fn a_transition_starts_at_its_clip_and_ends() {
+        let fade = |start, end| Clip { start, end, transition: "fade".into(), ..Clip::default() };
+        let line = Timeline::new(&[fade(0.0, 2.0), fade(4.0, 6.0)]);
+        assert_eq!(line.passage(0.1), None);
+        assert_eq!(line.passage(1.9), None);
+        let passage = line.passage(2.1).unwrap();
+        assert!(passage.progress > 0.1 && passage.progress < 0.3);
+        assert!((line.to_source(passage.from) - 2.0).abs() < 0.001);
+        assert_eq!(line.passage(2.7), None);
+        assert_eq!(line.duration(), 4.0);
     }
 
     #[test]

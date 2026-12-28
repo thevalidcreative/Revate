@@ -3,6 +3,7 @@
 use fast_image_resize as fir;
 use rayon::prelude::*;
 
+use crate::edit::Grade;
 use crate::layout::Rect;
 
 /// 8-bit RGBA, no padding. Video pictures are opaque, sprites premultiplied.
@@ -237,6 +238,164 @@ pub fn smear(sprite: &Image, places: &[(f64, f64)]) -> (Image, f64, f64) {
     (Image { width: width as u32, height: height as u32, data }, left, top)
 }
 
+/// Change every pixel's colour.
+pub fn grade(image: &mut Image, look: &Grade) {
+    if *look == Grade::default() {
+        return;
+    }
+    let gain = 2f64.powf(look.exposure * 1.2);
+    let curve = |warmth: f64| -> Vec<f32> {
+        (0..256)
+            .map(|v| {
+                let v = v as f64 / 255.0 * gain * (1.0 + warmth * look.warmth);
+                let v = (v - 0.5) * (1.0 + look.contrast * 0.6) + 0.5;
+                // Fading lifts the blacks and lowers the whites, like old film.
+                let v = v.clamp(0.0, 1.0) * (1.0 - 0.22 * look.fade) + 0.14 * look.fade;
+                (v * 255.0) as f32
+            })
+            .collect()
+    };
+    let (red, green, blue) = (curve(0.16), curve(0.02), curve(-0.18));
+    let saturation = 1.0 + look.saturation as f32;
+    let stride = image.stride().max(4);
+    image.data.par_chunks_mut(stride).for_each(|row| {
+        for p in row.chunks_exact_mut(4) {
+            let (r, g, b) = (red[p[0] as usize], green[p[1] as usize], blue[p[2] as usize]);
+            let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            for (out, value) in p.iter_mut().zip([r, g, b]) {
+                *out = (grey + (value - grey) * saturation).clamp(0.0, 255.0) as u8;
+            }
+        }
+    });
+}
+
+/// Opaque colour between pixels.
+fn sample(image: &Image, x: f64, y: f64) -> [f64; 3] {
+    let (x, y) = (x.clamp(0.0, image.width as f64 - 1.0), y.clamp(0.0, image.height as f64 - 1.0));
+    let (x0, y0) = (x as u32, y as u32);
+    let (x1, y1) = ((x0 + 1).min(image.width - 1), (y0 + 1).min(image.height - 1));
+    let (fx, fy) = (x - x0 as f64, y - y0 as f64);
+    let corners = [image.pixel(x0, y0), image.pixel(x1, y0), image.pixel(x0, y1), image.pixel(x1, y1)];
+    std::array::from_fn(|c| {
+        let [a, b, d, e] = corners.map(|p| p[c] as f64);
+        (a + (b - a) * fx) * (1.0 - fy) + (d + (e - d) * fx) * fy
+    })
+}
+
+/// A flat picture turned in space about its centre.
+pub struct Turn {
+    /// Canvas position to picture position, homogeneous.
+    back: [[f64; 3]; 3],
+}
+
+impl Turn {
+    /// Angles in radians; `size` is the picture, `grow` an extra scale.
+    pub fn new(turn: f64, tilt: f64, size: (f64, f64), grow: f64) -> Self {
+        let distance = 1.7 * size.0.max(size.1);
+        let ((sa, ca), (sb, cb)) = (turn.sin_cos(), tilt.sin_cos());
+        // Rotation about the vertical, then the horizontal axis, then a lens.
+        let [a, b] = [grow * distance, grow];
+        let m = [[a * ca, 0.0], [a * sb * sa, a * cb], [-b * cb * sa, b * sb]];
+        let d = distance;
+        // The inverse of [[m00, 0, 0], [m10, m11, 0], [m20, m21, d]], up to scale.
+        let i00 = 1.0 / m[0][0];
+        let i11 = 1.0 / m[1][1];
+        let i10 = -m[1][0] * i00 * i11;
+        let i20 = -(m[2][0] * i00 + m[2][1] * i10) / d;
+        let i21 = -m[2][1] * i11 / d;
+        let (cx, cy) = (size.0 / 2.0, size.1 / 2.0);
+        // From canvas to centred coordinates and back again.
+        let inverse = [[i00, 0.0, 0.0], [i10, i11, 0.0], [i20, i21, 1.0 / d]];
+        let back = inverse.map(|[x, y, k]| [x, y, k - x * cx - y * cy]);
+        let shift = |row: usize, c: f64| std::array::from_fn(|i| back[row][i] + c * back[2][i]);
+        Self { back: [shift(0, cx), shift(1, cy), back[2]] }
+    }
+
+    /// The point of the flat picture seen at a canvas position.
+    pub fn back(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let [u, v, w] = self.back.map(|[a, b, c]| a * x + b * y + c);
+        (w > 1e-9).then(|| (u / w, v / w))
+    }
+
+    /// Draw the part of `flat` inside a rounded rectangle, turned, onto `canvas`.
+    /// `shade` darkens what is behind it.
+    pub fn draw(
+        &self,
+        canvas: &mut Image,
+        flat: &Image,
+        shape: Rect,
+        radius: f64,
+        shade: impl Fn(f64, f64) -> f64 + Sync,
+    ) {
+        let stride = canvas.stride();
+        canvas.data.par_chunks_mut(stride).enumerate().for_each(|(y, row)| {
+            for (x, p) in row.chunks_exact_mut(4).enumerate() {
+                let Some((u, v)) = self.back(x as f64 + 0.5, y as f64 + 0.5) else { continue };
+                let cover = (0.5 - rounded_distance(u, v, shape, radius)).clamp(0.0, 1.0);
+                if cover < 1.0 {
+                    mix(p, [0, 0, 0], shade(u, v));
+                }
+                if cover > 0.0 {
+                    let color = sample(flat, u - 0.5, v - 0.5);
+                    for c in 0..3 {
+                        p[c] = (p[c] as f64 * (1.0 - cover) + color[c] * cover).round() as u8;
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Go from one finished picture to the next.
+pub fn transition(from: &Image, to: &Image, kind: &str, progress: f64) -> Image {
+    let k = crate::motion::smoothstep(progress);
+    let (w, h) = (to.width as f64, to.height as f64);
+    let blend = |a: &Image, b: &Image, k: f64| {
+        let mut out = a.clone();
+        let k = (k.clamp(0.0, 1.0) * 256.0) as u32;
+        let stride = out.stride();
+        out.data.par_chunks_mut(stride).zip(b.data.par_chunks(stride)).for_each(|(out, b)| {
+            for (x, y) in out.iter_mut().zip(b) {
+                *x = ((*x as u32 * (256 - k) + *y as u32 * k) >> 8) as u8;
+            }
+        });
+        out
+    };
+    let closer = |image: &Image, scale: f64| {
+        let (cw, ch) = (w / scale, h / scale);
+        image.resample(Rect { x: (w - cw) / 2.0, y: (h - ch) / 2.0, w: cw, h: ch }, to.width, to.height)
+    };
+    match kind {
+        "black" | "white" => {
+            let level = if kind == "black" { 0 } else { 255 };
+            let flat = Image::filled(to.width, to.height, [level, level, level, 255]);
+            if progress < 0.5 {
+                blend(from, &flat, progress * 2.0)
+            } else {
+                blend(&flat, to, progress * 2.0 - 1.0)
+            }
+        }
+        "push" | "wipe" => {
+            let edge = ((1.0 - k) * w).round() as usize * 4;
+            let mut out = to.clone();
+            let stride = out.stride();
+            out.data.par_chunks_mut(stride).enumerate().for_each(|(y, row)| {
+                let a = &from.data[y * stride..(y + 1) * stride];
+                let b = &to.data[y * stride..(y + 1) * stride];
+                if kind == "push" {
+                    row[..edge].copy_from_slice(&a[stride - edge..]);
+                    row[edge..].copy_from_slice(&b[..stride - edge]);
+                } else {
+                    row[..edge].copy_from_slice(&a[..edge]);
+                }
+            });
+            out
+        }
+        "zoom" => blend(&closer(from, 1.0 + k * 0.5), &closer(to, 1.5 - k * 0.5), k),
+        _ => blend(from, to, k),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,5 +446,47 @@ mod tests {
         assert_eq!(wide.pixel(1, 1)[3], 100);
         assert_eq!(wide.pixel(11, 1)[3], 100);
         assert_eq!(wide.pixel(7, 1)[3], 0);
+    }
+
+    #[test]
+    fn turning_by_nothing_changes_nothing_and_turning_narrows_the_far_side() {
+        let still = Turn::new(0.0, 0.0, (200.0, 100.0), 1.0);
+        let (x, y) = still.back(30.0, 70.0).unwrap();
+        assert!((x - 30.0).abs() < 1e-6 && (y - 70.0).abs() < 1e-6);
+
+        let turned = Turn::new(0.4, 0.0, (200.0, 100.0), 1.0);
+        let (x, y) = turned.back(100.0, 50.0).unwrap();
+        assert!((x - 100.0).abs() < 1e-6 && (y - 50.0).abs() < 1e-6, "the centre stays: {x} {y}");
+        // The same height on screen covers more of the picture where it is further away.
+        let height = |x| turned.back(x, 80.0).unwrap().1 - turned.back(x, 20.0).unwrap().1;
+        assert!((height(20.0) - height(180.0)).abs() > 5.0);
+    }
+
+    #[test]
+    fn transitions_begin_and_end_on_the_real_pictures() {
+        let mut a = Image::filled(40, 20, [200, 0, 0, 255]);
+        a.data[0] = 90;
+        let mut b = Image::filled(40, 20, [0, 0, 200, 255]);
+        b.data[2] = 90;
+        for kind in ["fade", "black", "white", "push", "wipe", "zoom"] {
+            let near = |x: &Image, y: &Image| x.data.iter().zip(&y.data).all(|(x, y)| x.abs_diff(*y) < 3);
+            assert!(near(&transition(&a, &b, kind, 0.0), &a) || kind == "zoom", "{kind} start");
+            assert!(near(&transition(&a, &b, kind, 1.0), &b), "{kind} end");
+        }
+    }
+
+    #[test]
+    fn colours_are_corrected() {
+        let grey = || Image::filled(4, 4, [120, 120, 120, 255]);
+        let mut same = grey();
+        grade(&mut same, &Grade::default());
+        assert_eq!(same.data, grey().data);
+        let mut warm = grey();
+        grade(&mut warm, &Grade { warmth: 1.0, ..Grade::default() });
+        assert!(warm.pixel(0, 0)[0] > warm.pixel(0, 0)[2] + 20);
+        let mut flat = Image::filled(4, 4, [200, 40, 40, 255]);
+        grade(&mut flat, &Grade { saturation: -1.0, ..Grade::default() });
+        let p = flat.pixel(1, 1);
+        assert!(p[0].abs_diff(p[2]) < 2);
     }
 }

@@ -100,7 +100,7 @@ fn render(
     let fps = settings.fps.clamp(5, if gif { 30 } else { 120 }) as f64;
     let mut screen = FrameSource::open(&screen_file(dir)?, None, fps.max(60.0))?;
     let camera_file = dir.join(CAMERA_FILE);
-    let mut camera = (edit.camera.visible && camera_file.exists())
+    let mut camera = (edit.uses_camera() && camera_file.exists())
         .then(|| FrameSource::open(&camera_file, Some(1280), 30.0))
         .transpose()?;
     let trail = Trail::load(dir);
@@ -149,12 +149,7 @@ fn render(
             break;
         }
         let t = i as f64 / fps;
-        let frame = (|| {
-            let at = renderer.timeline.to_source(t);
-            let camera = camera.as_mut().map(|c| c.at(at)).transpose()?;
-            anyhow::Ok(renderer.render(t, screen.at(at)?, camera))
-        })();
-        match frame {
+        match renderer.frame(t, &mut screen, camera.as_mut()) {
             // A closed queue means the encoder died; its log says why.
             Ok(frame) => match send.send(frame.data) {
                 Ok(()) => progress((i + 1) as f64 / count as f64),

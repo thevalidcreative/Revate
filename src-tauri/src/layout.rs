@@ -47,6 +47,8 @@ pub struct Layout {
     pub crop: Rect,
     /// Where that part is drawn before any zoom, in canvas pixels.
     pub screen: Rect,
+    /// The recording with the window drawn around it, if any.
+    pub outer: Rect,
     /// Everything the camera may show; larger than the canvas in fill mode.
     pub world: Rect,
 }
@@ -59,6 +61,16 @@ impl Layout {
         let crop = Rect { x: cx, y: cy, w: cw, h: ch };
         let kept = (source.0 as f64 * cw, source.1 as f64 * ch);
         let content = kept.0 / kept.1.max(1.0);
+        let fill = edit.frame.fill;
+        // Height of the window's title bar, in widths of the recording. There
+        // is no room for one when the recording fills the canvas.
+        let bar = match edit.frame.window.as_str() {
+            _ if fill || edit.frame.background == "none" => 0.0,
+            "mac" | "windows" => 0.03,
+            "browser" => 0.042,
+            _ => 0.0,
+        };
+        let framed = 1.0 / (1.0 / content + bar);
         let aspect = match edit.frame.aspect.split_once(':') {
             Some((a, b)) => match (a.parse::<f64>(), b.parse::<f64>()) {
                 (Ok(a), Ok(b)) if a > 0.0 && b > 0.0 => a / b,
@@ -78,18 +90,19 @@ impl Layout {
         let bare = edit.frame.background == "none";
         let pad = if bare { 0.0 } else { edit.frame.padding * w.min(h) };
         let room = Rect { x: pad, y: pad, w: w - 2.0 * pad, h: h - 2.0 * pad };
-        let wider = content > room.w / room.h;
+        let wider = framed > room.w / room.h;
         // Fit touches the room on its tight side, fill on its loose side.
-        let (sw, sh) = if wider != edit.frame.fill {
-            (room.w, room.w / content)
+        let (sw, sh) = if wider != fill {
+            (room.w, room.w / framed)
         } else {
-            (room.h * content, room.h)
+            (room.h * framed, room.h)
         };
-        let screen = Rect { x: (w - sw) / 2.0, y: (h - sh) / 2.0, w: sw, h: sh };
+        let outer = Rect { x: (w - sw) / 2.0, y: (h - sh) / 2.0, w: sw, h: sh };
+        let screen = Rect { y: outer.y + bar * sw, h: sh - bar * sw, ..outer };
         let left = (screen.x - pad).min(0.0);
         let top = (screen.y - pad).min(0.0);
         let world = Rect { x: left, y: top, w: w - 2.0 * left, h: h - 2.0 * top };
-        Self { width, height, crop, screen, world }
+        Self { width, height, crop, screen, outer, world }
     }
 
     /// A position in the recorded frame, on the un-zoomed canvas.
@@ -163,6 +176,16 @@ mod tests {
         let right = layout.view(1.0, (1.0, 0.5)).rect(layout.screen);
         assert!(left.x.abs() < 0.01);
         assert!((right.right() - 1080.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_window_leaves_the_recording_undistorted() {
+        let mut edit = edit("16:9", false, 0.1);
+        edit.frame.window = "browser".into();
+        let layout = Layout::new(&edit, (1920, 1080), Some(1080));
+        assert!((layout.screen.w / layout.screen.h - 16.0 / 9.0).abs() < 0.001);
+        assert!(layout.screen.y > layout.outer.y + 40.0);
+        assert!((layout.screen.bottom() - layout.outer.bottom()).abs() < 0.01);
     }
 
     #[test]

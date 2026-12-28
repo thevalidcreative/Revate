@@ -43,6 +43,8 @@ function uncropped(edit: Edit): Edit {
   return {
     ...edit,
     zoom: { ...edit.zoom, enabled: false },
+    scenes: [],
+    clips: edit.clips.map((clip) => ({ ...clip, transition: "cut" })),
     frame: { ...edit.frame, crop: null, aspect: "source", background: "none" },
     camera: { ...edit.camera, visible: false },
   };
@@ -61,7 +63,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
   const { project, edit, result, change, setTrial } = editor;
   const canvas = useRef<HTMLCanvasElement>(null);
   const duration = result?.duration ?? project?.duration ?? 0;
-  const player = usePlayer(sessionId, canvas, duration, editor.revision, project?.hasSound || !!edit?.cursor.clickSound || !!edit?.cursor.keySound);
+  const player = usePlayer(sessionId, canvas, duration, editor.revision, project?.hasSound || !!edit?.audio.music || !!edit?.cursor.clickSound || !!edit?.cursor.keySound);
 
   const [picked, setSelection] = useState<Selection>(null);
   const [scale, setScale] = useState(1);
@@ -86,6 +88,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
     const list = {
       clip: edit.clips,
       zoom: zooms,
+      scene: edit.scenes,
       overlay: edit.overlays,
       cue: edit.captions.cues,
     }[picked.kind];
@@ -113,6 +116,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
     else
       change((d) => {
         if (kind === "overlay") d.overlays.splice(index, 1);
+        if (kind === "scene") d.scenes.splice(index, 1);
         if (kind === "cue") d.captions.cues.splice(index, 1);
         // Something has to be left to play.
         if (kind === "clip" && d.clips.length > 1) d.clips.splice(index, 1);
@@ -140,6 +144,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
       follow: project.hasPointer,
       x: 0.5,
       y: 0.5,
+      instant: false,
     };
     changeZooms((items) => {
       items.push(zoom);
@@ -410,6 +415,12 @@ export default function Editor({ sessionId }: { sessionId: string }) {
                   const range = { start: Math.max(low, start), end: Math.min(high, end) };
                   if (range.end - range.start < 0.3) return;
                   changeZooms((items) => void Object.assign(items[index], range));
+                } else if (kind === "scene") {
+                  const low = edit.scenes[index - 1]?.end ?? 0;
+                  const high = edit.scenes[index + 1]?.start ?? project.duration;
+                  const range = { start: Math.max(low, start), end: Math.min(high, end) };
+                  if (range.end - range.start < 0.3) return;
+                  change((d) => void Object.assign(d.scenes[index], range));
                 } else {
                   change((d) => {
                     const list = kind === "overlay" ? d.overlays : d.captions.cues;
@@ -443,7 +454,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
           changeZooms={changeZooms}
           selection={selection}
           onSelect={setSelection}
-          onReveal={() => player.seek(player.time + 0.4)}
+          onReveal={(seconds) => player.seek(player.time + seconds)}
           onRemove={remove}
           onCrop={() => {
             player.pause();

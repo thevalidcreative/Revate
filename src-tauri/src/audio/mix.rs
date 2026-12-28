@@ -8,7 +8,7 @@ use anyhow::{bail, Context, Result};
 use hound::{SampleFormat, WavSpec, WavWriter};
 
 use crate::capture::session::{MIC_FILE, SYSTEM_FILE};
-use crate::edit::Edit;
+use crate::edit::{project_file, Edit};
 use crate::timeline::Timeline;
 use crate::trail::Trail;
 use crate::utils::ffmpeg::ffmpeg;
@@ -68,6 +68,8 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
     if edit.audio.muted {
         return Ok(false);
     }
+    let music = edit.audio.music.as_deref().and_then(|name| project_file(dir, name));
+    let music = music.filter(|path| path.exists() && edit.audio.music_volume > 0.0);
     let mut inputs: Vec<(PathBuf, f64)> = Vec::new();
     let mic = dir.join(MIC_FILE);
     let system = dir.join(SYSTEM_FILE);
@@ -81,15 +83,18 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
         inputs.push((voice, edit.audio.mic));
     }
     if system.exists() && edit.audio.system > 0.0 {
-        inputs.push((system, edit.audio.system));
+        inputs.push((system.clone(), edit.audio.system));
     }
     if inputs.is_empty() && !dir.join(MIC_FILE).exists() {
         inputs.extend(muxed(dir).map(|path| (path, edit.audio.mic)));
     }
 
+    // The voice, when there is one, comes first.
+    let has_voice = inputs.first().is_some_and(|(path, _)| *path != system);
+
     let effects = output.with_extension("clicks.wav");
     let has_effects = write_click_sounds(edit, timeline, trail, &effects)?;
-    if inputs.is_empty() && !has_effects {
+    if inputs.is_empty() && !has_effects && music.is_none() {
         return Ok(false);
     }
 
@@ -110,7 +115,9 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
         graph.push(';');
         for (c, clip) in clips.iter().enumerate() {
             let length = (clip.end - clip.start) / clip.speed;
-            let tempo = if clip.speed == 1.0 {
+            let tempo = if clip.muted {
+                format!("atempo={:.4},volume=0,", clip.speed.clamp(0.5, 100.0))
+            } else if clip.speed == 1.0 {
                 String::new()
             } else if clip.speed > FASTEST_AUDIBLE {
                 format!("atempo={:.4},volume=0,", clip.speed)
@@ -138,6 +145,27 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
     if has_effects {
         cmd.arg("-i").arg(&effects);
         labels.push_str(&format!("[{count}:a]"));
+        count += 1;
+    }
+    if let Some(music) = music {
+        cmd.args(["-stream_loop", "-1", "-i"]).arg(music);
+        let length = timeline.duration();
+        let fade = 2f64.min(length / 3.0);
+        graph.push_str(&format!(
+            "[{count}:a]aresample={RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration={length:.5},\
+             volume={:.3},afade=t=in:d={:.3},afade=t=out:st={:.3}:d={fade:.3}[music];",
+            edit.audio.music_volume,
+            fade / 4.0,
+            length - fade,
+        ));
+        if edit.audio.duck && has_voice {
+            graph.push_str(
+                "[m0]asplit[voice][key];[music][key]sidechaincompress=threshold=0.015:ratio=9:attack=60:release=700[ducked];",
+            );
+            labels = labels.replacen("[m0]", "[voice]", 1) + "[ducked]";
+        } else {
+            labels.push_str("[music]");
+        }
         count += 1;
     }
     graph.push_str(&format!(

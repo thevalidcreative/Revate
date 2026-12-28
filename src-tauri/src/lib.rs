@@ -13,8 +13,10 @@ pub mod edit;
 pub mod events;
 pub mod export;
 pub mod guide;
+pub mod import;
 pub mod input;
 pub mod layout;
+pub mod mcp;
 pub mod media;
 pub mod motion;
 pub mod plan;
@@ -95,6 +97,8 @@ pub fn run() {
             commands::recording::mark_moment,
             commands::recording::stop_recording,
             commands::recording::cancel_recording,
+            commands::recording::take_picture,
+            commands::recording::toggle_prompter,
             commands::editor::open_project,
             commands::editor::set_edit,
             commands::editor::preview_frame,
@@ -104,7 +108,7 @@ pub fn run() {
             commands::editor::make_captions,
             commands::editor::find_secrets,
             commands::editor::cancel_task,
-            commands::editor::import_background,
+            commands::editor::add_file,
             commands::editor::list_presets,
             commands::editor::save_preset,
             commands::editor::open_editor,
@@ -120,6 +124,7 @@ pub fn run() {
             commands::projects::list_projects,
             commands::projects::rename_project,
             commands::projects::delete_project,
+            commands::projects::import_project,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Revate");
