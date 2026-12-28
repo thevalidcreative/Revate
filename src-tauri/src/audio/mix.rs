@@ -160,7 +160,7 @@ pub fn mix(dir: &Path, edit: &Edit, timeline: &Timeline, trail: &Trail, output: 
         ));
         if edit.audio.duck && has_voice {
             graph.push_str(
-                "[m0]asplit[voice][key];[music][key]sidechaincompress=threshold=0.015:ratio=9:attack=60:release=700[ducked];",
+                "[m0]asplit[voice][key];[music][key]sidechaincompress=threshold=0.015:ratio=2.5:attack=60:release=700[ducked];",
             );
             labels = labels.replacen("[m0]", "[voice]", 1) + "[ducked]";
         } else {
