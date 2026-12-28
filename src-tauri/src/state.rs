@@ -43,6 +43,13 @@ pub enum Phase {
 #[derive(Default)]
 pub struct RecordingState {
     pub phase: Mutex<Phase>,
+    /// What the recorder window is set to, for starting without it. The inner
+    /// `None` means something still has to be chosen there.
+    pub choice: Mutex<Option<Option<crate::commands::recording::RecordOptions>>>,
+    /// Windows put away for the recording.
+    pub hidden: Mutex<Vec<String>>,
+    /// Something to tell the user in the next window that opens.
+    pub notice: Mutex<Option<String>>,
     /// The screen or window chosen for the next recording, on Wayland.
     pub cast: Mutex<Option<std::sync::Arc<crate::capture::platform::Cast>>>,
     /// Labels of the per-monitor overlay windows, in display order.

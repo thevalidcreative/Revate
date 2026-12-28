@@ -27,6 +27,7 @@ import {
   listWindows,
   openPicker,
   openProjectsWindow,
+  rememberChoice,
   startRecording,
   takePicture,
   togglePrompter,
@@ -36,12 +37,18 @@ import {
   systemCheck,
   useAppEvent,
 } from "@/lib/tauri";
+import { useNotice } from "@/hooks/useNotice";
+import { useSettings } from "@/hooks/useSettings";
+import { showKeys } from "@/lib/keys";
 import { cn } from "@/lib/utils";
 import type { Device, DisplayRect, Rect, SystemCheck, WindowInfo } from "@/types/app";
 
 type Source = "display" | "window" | "area";
 
 interface Choices {
+  source: Source;
+  display: number;
+  area: Rect | null;
   mic: string;
   systemAudio: string;
   camera: string;
@@ -50,7 +57,7 @@ interface Choices {
 }
 
 const CHOICES_KEY = "revate.recorder";
-const DEFAULTS: Choices = { mic: "", systemAudio: "", camera: "", fps: 60, countdown: 3 };
+const DEFAULTS: Choices = { source: "display", display: 0, area: null, mic: "", systemAudio: "", camera: "", fps: 60, countdown: 3 };
 
 function savedChoices(): Choices {
   try {
@@ -68,11 +75,9 @@ export default function Recorder() {
   const [systemAudio, setSystemAudio] = useState<Device[]>([]);
   const [cameras, setCameras] = useState<Device[]>([]);
 
-  const [source, setSource] = useState<Source>("display");
-  const [display, setDisplay] = useState(0);
   const [windowId, setWindowId] = useState<number | null>(null);
-  const [area, setArea] = useState<Rect | null>(null);
   const [choices, setChoices] = useState(savedChoices);
+  const { display, area } = choices;
   const [counting, setCounting] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -101,22 +106,23 @@ export default function Recorder() {
   };
 
   useAppEvent<{ index: number; area: Rect | null }>("display-chosen", (picked) => {
-    setDisplay(picked.index);
-    setArea(picked.area);
-    setSource(picked.area ? "area" : "display");
+    choose({ display: picked.index, area: picked.area, source: picked.area ? "area" : "display" });
   });
-  useAppEvent<string>("recording-failed", (reason) =>
-    toast.error(`The recording could not be finished: ${reason}`, { duration: 15000 }),
-  );
+  useNotice();
   useAppEvent<string>("recording-changed", (phase) => {
     setRecording(phase === "recording" || phase === "paused");
     if (phase === "idle") setStarting(false);
+    // Started from the tray in the meantime.
+    else setCounting(null);
   });
 
   const available = (devices: Device[], id: string) =>
     devices.some((device) => device.id === id) ? id : null;
 
   const wayland = check?.wayland ?? false;
+  // Wayland leaves choosing a part to the editor.
+  const source = wayland && choices.source === "area" ? "display" : choices.source;
+  const chosen = displays.find((d) => d.index === display) ?? displays[0];
   // The desktop asks what to record first, so the countdown leads straight to it.
   const countDown = async () => {
     if (wayland) {
@@ -138,9 +144,10 @@ export default function Recorder() {
   };
 
   const options = () => ({
-    displayIndex: display,
+    displayIndex: chosen?.index ?? 0,
     area: source === "area" ? area : null,
     windowId: source === "window" ? windowId : null,
+    window: source === "window",
     mic: available(mics, choices.mic),
     systemAudio: available(systemAudio, choices.systemAudio),
     camera: available(cameras, choices.camera),
@@ -182,7 +189,6 @@ export default function Recorder() {
     return () => window.clearTimeout(timer);
   }, [counting]);
 
-  const chosen = displays.find((d) => d.index === display) ?? displays[0];
   const blocked = check && !check.ffmpeg;
   const ready =
     !blocked &&
@@ -190,6 +196,25 @@ export default function Recorder() {
       (displays.length > 0 &&
         (source !== "window" || windows.some((w) => w.id === windowId)) &&
         (source !== "area" || area !== null)));
+
+  // The tray and shortcuts start with the same choices. They leave out devices
+  // that are not connected themselves, so the saved ones are passed on as they are.
+  const choice = JSON.stringify(
+    ready
+      ? {
+          ...options(),
+          mic: choices.mic || null,
+          systemAudio: choices.systemAudio || null,
+          camera: choices.camera || null,
+        }
+      : null,
+  );
+  const loaded = check !== null && (wayland || displays.length > 0);
+  useEffect(() => {
+    if (loaded) void rememberChoice(JSON.parse(choice)).catch(console.error);
+  }, [loaded, choice]);
+  const { page } = useSettings();
+  const stopKeys = page?.shortcutsWork && !page.taken.includes("record") && page.settings.shortcuts.record;
 
   return (
     <AppShell
@@ -238,7 +263,7 @@ export default function Recorder() {
                   role="radio"
                   aria-checked={source === id}
                   onClick={() => {
-                    setSource(id);
+                    choose({ source: id });
                     if (id === "area") openPicker().catch((e) => toast.error(String(e)));
                   }}
                   className={cn(
@@ -267,7 +292,7 @@ export default function Recorder() {
                     aria-label="Screen"
                     className={selectClass}
                     value={chosen?.index}
-                    onChange={(event) => setDisplay(Number(event.target.value))}
+                    onChange={(event) => choose({ display: Number(event.target.value) })}
                   >
                     {displays.map((d) => (
                       <option key={d.index} value={d.index}>
@@ -371,7 +396,9 @@ export default function Recorder() {
         <p className="text-[11px] text-muted-foreground">
           {wayland
             ? "Stop from the recording bar or your desktop’s screen sharing menu"
-            : "Stop from any app with Ctrl + Shift + 2"}
+            : stopKeys
+              ? `Start or stop from any app with ${showKeys(stopKeys)}`
+              : "Stop from the recording bar"}
         </p>
       </footer>
 

@@ -18,6 +18,8 @@ import type {
   RecordingStatus,
   RecordOptions,
   Rect,
+  Settings,
+  SettingsPage,
   SystemCheck,
   WindowInfo,
 } from "@/types/app";
@@ -45,6 +47,16 @@ export const shareScreen = (window: boolean) =>
 export const stopSharing = () => invoke<void>("stop_sharing");
 export const takePicture = (options: RecordOptions) =>
   invoke<void>("take_picture", { options });
+/** For the tray and shortcuts; null when something still has to be chosen. */
+export const rememberChoice = (options: RecordOptions | null) =>
+  invoke<void>("remember_choice", { options });
+export const takeNotice = () => invoke<string | null>("take_notice");
+export const getSettings = () => invoke<SettingsPage>("get_settings");
+export const saveSettings = (settings: Settings) =>
+  invoke<SettingsPage>("save_settings", { settings });
+/** Let the next keys reach the page instead of doing something. */
+export const pauseShortcuts = (paused: boolean) =>
+  invoke<void>("pause_shortcuts", { paused });
 export const togglePrompter = () => invoke<void>("toggle_prompter");
 export const recordingStatus = () =>
   invoke<RecordingStatus>("recording_status");

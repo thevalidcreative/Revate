@@ -38,10 +38,28 @@ export interface RecordOptions {
   displayIndex: number;
   area: Rect | null;
   windowId: number | null;
+  /** Ask for a window rather than a screen, on Wayland. */
+  window: boolean;
   mic: string | null;
   systemAudio: string | null;
   camera: string | null;
   fps: number;
+}
+
+export type Action = "record" | "picture" | "pause" | "mark" | "draw";
+
+export interface Settings {
+  keepRunning: boolean;
+  /** Such as `Control+Shift+Digit2`; empty for none. */
+  shortcuts: Record<Action, string>;
+}
+
+export interface SettingsPage {
+  settings: Settings;
+  /** Shortcuts another app holds. */
+  taken: Action[];
+  shortcutsWork: boolean;
+  tray: boolean;
 }
 
 export interface RecordingStatus {

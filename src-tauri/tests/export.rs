@@ -36,7 +36,7 @@ fn project(name: &str) -> PathBuf {
         primary_scale_factor: 1.0,
         region: None,
         fps: 30,
-        cursor_baked_in: false, clicks_unknown: false,
+        cursor_baked_in: false, clicks_unknown: false, own_keys: Vec::new(),
     };
     write_capture_meta(&dir, &meta).unwrap();
     let mut events = String::new();

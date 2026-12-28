@@ -22,69 +22,49 @@ pub mod motion;
 pub mod plan;
 pub mod render;
 pub mod scroll;
+pub mod settings;
 pub mod state;
 pub mod target;
 pub mod timeline;
 pub mod trail;
+pub mod tray;
 pub mod utils;
 
-use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri::Manager;
 
 use state::RecordingState;
-
-/// Work anywhere while recording: `(keys, event)`. Control on macOS too, where
-/// Command + Shift + 3, 4 and 5 take screenshots.
-const SHORTCUTS: [(&str, &str); 4] = [
-    ("Control+Shift+Digit2", "shortcut-stop"),
-    ("Control+Shift+Digit3", "shortcut-pause"),
-    ("Control+Shift+Digit4", "shortcut-mark"),
-    ("Control+Shift+Digit5", "shortcut-draw"),
-];
-
-/// Turn the shortcuts on for the length of a recording only, so they never take
-/// keys away from other apps the rest of the time. True when all of them work.
-pub fn set_shortcuts(app: &tauri::AppHandle, on: bool) -> bool {
-    // Registering would seem to work, but only old X11 apps would trigger them.
-    if capture::platform::is_wayland() {
-        return false;
-    }
-    let shortcuts = app.global_shortcut();
-    let mut all = true;
-    for (keys, event) in SHORTCUTS {
-        let result = if on {
-            shortcuts.on_shortcut(keys, move |app, _, press| {
-                if press.state == ShortcutState::Pressed {
-                    let _ = app.emit(event, ());
-                }
-            })
-        } else {
-            shortcuts.unregister(keys)
-        };
-        if let (true, Err(error)) = (on, result) {
-            eprintln!("[shortcuts] {keys} is not available: {error}");
-            all = false;
-        }
-    }
-    all
-}
 
 pub fn run() {
     if let Some(code) = cli::run(std::env::args().skip(1).collect()) {
         std::process::exit(code);
     }
     tauri::Builder::default()
+        // First, so that a second launch ends before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| match tray::asked(&args) {
+            Some(action) => tray::act(app, action),
+            None => tray::open(app),
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(RecordingState::default())
+        .manage(settings::SettingsState::default())
         .manage(commands::editor::EditorState::default())
         .manage(commands::export::ExportState::default())
+        .setup(|app| {
+            settings::load(app.handle());
+            tray::create(app.handle());
+            if let Some(action) = tray::asked(&std::env::args().collect::<Vec<_>>()) {
+                tray::act(app.handle(), action);
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             commands::recording::drawing_event(window, event);
             // Tauri forgets a window before reporting it destroyed, so an empty
             // list means the last one has closed.
             if matches!(event, tauri::WindowEvent::Destroyed)
                 && window.app_handle().webview_windows().is_empty()
+                && !tray::keeps_running(window.app_handle())
             {
                 window.app_handle().exit(0);
             }
@@ -112,6 +92,11 @@ pub fn run() {
             commands::recording::cancel_recording,
             commands::recording::take_picture,
             commands::recording::toggle_prompter,
+            commands::recording::remember_choice,
+            commands::recording::take_notice,
+            settings::get_settings,
+            settings::save_settings,
+            settings::pause_shortcuts,
             commands::editor::open_project,
             commands::editor::set_edit,
             commands::editor::look_at_clicks,
@@ -143,6 +128,13 @@ pub fn run() {
             commands::projects::delete_project,
             commands::projects::import_project,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Revate");
+        .build(tauri::generate_context!())
+        .expect("error while running Revate")
+        .run(|app, event| match event {
+            // The last window closing, as opposed to `exit`, which has a code.
+            tauri::RunEvent::ExitRequested { code: None, api, .. } if tray::keeps_running(app) => api.prevent_exit(),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { has_visible_windows: false, .. } => tray::open(app),
+            _ => {}
+        });
 }

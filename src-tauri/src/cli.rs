@@ -17,6 +17,11 @@ const HELP: &str = "\
 Revate
 
   revate                         Open the app
+  revate record                  Start recording, or stop and open the editor
+  revate screenshot              Take a screenshot
+  revate pause | mark | draw     Pause or resume, mark this moment, or draw
+                                 These work with the app already open, so a
+                                 desktop shortcut can run them
   revate list                    List recordings as JSON, newest first
   revate export <recording>      Save a video using the edit made in the app
       --output <file>            Default: <name>.<format> in this folder
@@ -79,13 +84,18 @@ fn attach_console() {
     }
 }
 
+/// Where Revate keeps everything.
+pub fn folder() -> Result<PathBuf> {
+    Ok(dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER))
+}
+
 fn root() -> Result<PathBuf> {
-    Ok(dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER).join("projects"))
+    Ok(folder()?.join("projects"))
 }
 
 /// Where downloaded models are kept, shared with the app.
 pub fn models() -> Result<PathBuf> {
-    Ok(dirs::data_dir().context("no data folder on this system")?.join(IDENTIFIER).join("models"))
+    Ok(folder()?.join("models"))
 }
 
 /// Make a recording from a file. Returns its ID.

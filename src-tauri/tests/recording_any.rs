@@ -2,7 +2,7 @@
 //! Needs a desktop session and `REVATE_SCREEN_TEST=1`.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use revate_lib::audio::capture::{microphones, system_sources};
 use revate_lib::capture::platform::ScreenSource;
@@ -11,6 +11,8 @@ use revate_lib::capture::{camera, windows};
 use revate_lib::utils::capture_meta::PixelRect;
 use revate_lib::utils::clock::Clock;
 use revate_lib::utils::ffprobe::probe;
+
+const PAUSE: Duration = Duration::from_secs(4);
 
 #[cfg(target_os = "linux")]
 fn screen_size() -> (u32, u32) {
@@ -70,18 +72,26 @@ fn the_real_screen_is_recorded_across_a_pause() {
         mic: None,
         system: None,
     };
+    // Starting and stopping takes as long as the computer needs, so the video is
+    // compared with the time that was really spent on it.
+    let started = Instant::now();
     let mut take = Take::start(&dir, sources, Arc::new(Clock::start())).unwrap();
     std::thread::sleep(Duration::from_millis(1500));
     take.pause().unwrap();
-    std::thread::sleep(Duration::from_millis(500));
+    let mut spent = started.elapsed();
+    std::thread::sleep(PAUSE);
+    let resumed = Instant::now();
     take.resume().unwrap();
     std::thread::sleep(Duration::from_millis(1500));
     assert!(!take.has_failed());
     take.stop().unwrap();
+    spent += resumed.elapsed();
     finish(&dir).unwrap();
     let video = probe(&dir.join("raw.mp4")).unwrap();
-    println!("recorded {}x{} for {} ms", video.width, video.height, video.duration_ms);
+    println!("recorded {}x{} for {} ms in {spent:?}", video.width, video.height, video.duration_ms);
     assert_eq!((video.width, video.height), (screen.width, screen.height));
-    assert!((1500..5000).contains(&video.duration_ms));
+    // A few frames of leeway for rounding, far less than the pause.
+    let most = spent.as_millis() as u64 + 200;
+    assert!((1500..most).contains(&video.duration_ms), "the pause must not be in the video");
     std::fs::remove_dir_all(dir).ok();
 }

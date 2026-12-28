@@ -18,7 +18,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Tauri 2.x core framework
-tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon", "linux-ksni"] }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
@@ -46,6 +46,7 @@ regex = "1.13"
 resvg = { version = "0.51.0", default-features = false, features = ["raster-images", "system-fonts", "text"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-single-instance = "2.5"
 fast_image_resize = { version = "6.2.0", features = ["rayon"] }
 whisper-rs = "0.16"
 sha2 = "0.11.3"

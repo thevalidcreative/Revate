@@ -118,7 +118,7 @@ impl Trail {
                                 let mut parts = held.clone();
                                 parts.push(pretty_key(&name));
                                 let label = parts.join(" + ");
-                                if steers_revate(&parts) {
+                                if meta.own_keys.iter().any(|own| same_keys(own, &parts)) {
                                     continue;
                                 }
                                 // A held key repeats; one badge is enough.
@@ -177,10 +177,25 @@ impl Trail {
     }
 }
 
-/// Stop, pause, mark and draw are not part of what the recording shows.
-fn steers_revate(keys: &[String]) -> bool {
-    let has = |key: &str| keys.iter().any(|k| k == key);
-    keys.len() == 3 && has("Ctrl") && has("Shift") && ["2", "3", "4", "5"].iter().any(|k| has(k))
+/// Whichever was pressed first.
+fn same_keys(a: &[String], b: &[String]) -> bool {
+    a.len() == b.len() && a.iter().all(|key| b.contains(key))
+}
+
+/// A shortcut from the settings, such as `Control+Shift+Digit2`, as the keys of
+/// a recording are named.
+pub fn shown_keys(shortcut: &str) -> Vec<String> {
+    let name = |key: &str| match key {
+        "Super" => "Meta".to_string(),
+        "Enter" => "Return".into(),
+        "Period" => "Dot".into(),
+        _ => match (key.strip_prefix("Digit"), key.strip_prefix("Arrow")) {
+            (Some(digit), _) => format!("Num{digit}"),
+            (_, Some(way)) => format!("{way}Arrow"),
+            _ => key.to_string(),
+        },
+    };
+    shortcut.split('+').map(name).map(|key| modifier(&key).map_or_else(|| pretty_key(&key), str::to_string)).collect()
 }
 
 fn modifier(name: &str) -> Option<&'static str> {
@@ -225,9 +240,16 @@ mod tests {
 
     #[test]
     fn keys_that_steer_revate_are_not_shown() {
-        let keys = |names: &[&str]| steers_revate(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
-        assert!(keys(&["Shift", "Ctrl", "5"]) && keys(&["Ctrl", "Shift", "2"]));
-        assert!(!keys(&["Ctrl", "Shift", "6"]) && !keys(&["Ctrl", "2"]) && !keys(&["Ctrl", "Alt", "Shift", "2"]));
+        let press = |key: &str| {
+            ["ShiftLeft", "ControlLeft", key].map(|k| format!("{{\"t\":100,\"type\":\"key_down\",\"data\":{{\"key\":\"{k}\"}}}}\n")).concat()
+        };
+        let shown = |key: &str| {
+            let own_keys = vec![shown_keys("Control+Shift+Digit5"), shown_keys("Control+Shift+KeyM")];
+            let meta = CaptureMeta { own_keys, ..meta() };
+            Trail::build(&parse_lines(&press(key)).events, &meta).shortcuts.len()
+        };
+        assert_eq!((shown("Num5"), shown("KeyM")), (0, 0));
+        assert_eq!((shown("Num6"), shown("KeyN")), (1, 1));
     }
 
     use crate::events::reader::parse_lines;
@@ -239,7 +261,7 @@ mod tests {
             primary_scale_factor: 1.0,
             region: None,
             fps: 30,
-            cursor_baked_in: false, clicks_unknown: false,
+            cursor_baked_in: false, clicks_unknown: false, own_keys: Vec::new(),
         }
     }
 

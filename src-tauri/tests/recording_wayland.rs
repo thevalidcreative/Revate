@@ -52,7 +52,7 @@ fn a_shared_screen_is_recorded_with_a_pause() {
             region: None,
             fps: 30,
             cursor_baked_in: !separate,
-            clicks_unknown: true,
+            clicks_unknown: true, own_keys: Vec::new(),
         },
     )
     .unwrap();

@@ -9,6 +9,7 @@ Record your screen and get a polished video: smooth zooms, a clean cursor, click
 - Microphone, computer audio and webcam, each kept as a separate track
 - Pause, resume, mark a moment, and stop from any app with a shortcut
 - Screenshots that open in the same editor, and videos or pictures you already have
+- Start and stop from the tray or with your own shortcuts, without opening a window
 - A teleprompter that scrolls while you record
 - Draw on the screen while recording: `Ctrl+Shift+5` takes the pen out, Shift draws an arrow, Ctrl a box, 1 to 4 pick a colour, and it all fades by itself
 - A recording cut short by a crash is repaired the next time you open Projects
@@ -62,9 +63,10 @@ Recordings never leave your computer. Revate goes online only to download a capt
 - On Linux both X11 and Wayland work. On Wayland the desktop asks what to share each time, and:
   - Windows are recorded on their own, even when covered. To keep part of a screen, crop it in the editor.
   - Clicks are hidden from apps, so zooms follow where the pointer rests. To record clicks and shortcuts too, add your user to the `input` group (`sudo usermod -aG input $USER`) and log in again. Every app you run can then read the mouse and keyboard.
-  - Stop from the recording bar or the desktop's screen sharing menu; `Ctrl+Shift+2` does not reach Revate there.
+  - Stop from the recording bar or the desktop's screen sharing menu; shortcuts do not reach Revate there. In the desktop's keyboard settings, add ones that run `revate record`, `revate screenshot`, `revate pause` or `revate mark`.
   - Desktops that can only draw the pointer into the picture, such as Sway, record without pointer effects.
 - "Window" records the place where the window is when you start, so keep it still and in front.
+- Closing the window leaves Revate in the tray, ready to record. Turn that off in the settings, or quit from the tray menu. On a desktop without a tray, such as GNOME without an extension for it, Revate closes with its window.
 - Drawing on the screen needs X11 with a compositor on Linux, which most desktops have on. The pencil is missing where it cannot work.
 - On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised. The teleprompter shows up too if it is over the part you record.
 - The cursor only changes shape over links and text on Windows and Linux.

@@ -494,6 +494,8 @@ pub async fn open_editor(app: AppHandle, id: String) -> Result<(), String> {
             // The label is taken until the old window is gone, so reuse it.
             let target = serde_json::to_string(&page.replace("index.html", "/index.html")).unwrap_or_default();
             window.eval(format!("window.location.replace({target})")).map_err(|e| e.to_string())?;
+            // Hidden while it was being recorded.
+            let _ = window.show();
             let _ = window.set_focus();
         }
         None => {
@@ -513,16 +515,15 @@ pub async fn open_editor(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Go back to the recorder.
-#[tauri::command]
-pub async fn new_recording(app: AppHandle) -> Result<(), String> {
+/// Show the recorder, opening it if needed.
+pub fn open_recorder(app: &AppHandle) -> Result<(), String> {
     match app.get_webview_window(MAIN_LABEL) {
         Some(main) => {
             let _ = main.show();
             let _ = main.set_focus();
         }
         None => {
-            let builder = WebviewWindowBuilder::new(&app, MAIN_LABEL, WebviewUrl::App("index.html".into()))
+            let builder = WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::App("index.html".into()))
                 .title("Revate")
                 .inner_size(720.0, 700.0)
                 .min_inner_size(720.0, 600.0)
@@ -530,6 +531,13 @@ pub async fn new_recording(app: AppHandle) -> Result<(), String> {
             chrome(builder).build().map_err(|e| e.to_string())?;
         }
     }
+    Ok(())
+}
+
+/// Go back to the recorder.
+#[tauri::command]
+pub async fn new_recording(app: AppHandle) -> Result<(), String> {
+    open_recorder(&app)?;
     if let Some(editor) = app.get_webview_window(EDITOR_LABEL) {
         let _ = editor.close();
     }

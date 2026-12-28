@@ -21,8 +21,9 @@ use crate::utils::{ffmpeg, paths};
 
 /// Sent to every window whenever the recording phase changes.
 pub const RECORDING_EVENT: &str = "recording-changed";
-/// Sent when a recording could not be finished, with the reason.
-const FAILED_EVENT: &str = "recording-failed";
+/// Sent when there is something to tell the user; see [`take_notice`].
+const NOTICE_EVENT: &str = "notice";
+const MARKED_EVENT: &str = "marked";
 /// Problems to tell the user about once the editor is open.
 pub const NOTICES_FILE: &str = "notices.json";
 /// How long the system needs to take a hidden window off the screen.
@@ -126,6 +127,8 @@ pub struct RecordOptions {
     pub area: Option<PixelRect>,
     /// Record where this window is now.
     pub window_id: Option<u32>,
+    /// Ask for a window rather than a screen, on Wayland.
+    pub window: bool,
     pub mic: Option<String>,
     pub system_audio: Option<String>,
     pub camera: Option<String>,
@@ -140,6 +143,7 @@ impl Default for RecordOptions {
             display_index: 0,
             area: None,
             window_id: None,
+            window: false,
             mic: None,
             system_audio: None,
             camera: None,
@@ -163,9 +167,7 @@ pub async fn start_recording(
         *phase = Phase::Starting;
     }
     // Out of the way first, or the opening frames would show Revate itself.
-    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-        let _ = main.hide();
-    }
+    hide_windows(&app);
     let _ = blocking(|| Ok(std::thread::sleep(HIDE_DELAY))).await;
     let result = begin(&app, options).await;
     let mut phase = state.phase.lock().unwrap();
@@ -174,15 +176,16 @@ pub async fn start_recording(
             let (recorded, whole_screen) = (active.area, active.whole_screen);
             *phase = Phase::Recording(Box::new(active));
             drop(phase);
-            let shortcuts = crate::set_shortcuts(&app, true);
+            crate::settings::listen(&app, true);
+            let shortcuts = crate::settings::works(&app, crate::tray::Action::Record);
             show_controls(&app, recorded, shortcuts, whole_screen);
-            let _ = app.emit(RECORDING_EVENT, "recording");
+            announce(&app, "recording");
             Ok(())
         }
         Err(error) => {
             *phase = Phase::Idle;
             drop(phase);
-            show_main(&app);
+            bring_back(&app);
             Err(error)
         }
     }
@@ -295,6 +298,7 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
         None => app.cursor_position().ok().map(|p| (p.x / event_scale, p.y / event_scale)),
     };
 
+    let own_keys = crate::settings::own_keys(app);
     let whole_screen = cast.as_deref().is_some_and(shows_screen);
     let opened = blocking({
         let dir = dir.clone();
@@ -325,6 +329,7 @@ async fn begin(app: &AppHandle, options: RecordOptions) -> Result<ActiveTake, St
                     fps,
                     cursor_baked_in: draw_cursor,
                     clicks_unknown: !clicks_visible(),
+                    own_keys,
                 },
             )?;
             let sources = Sources {
@@ -373,9 +378,7 @@ pub async fn take_picture(
         return Err("a recording is in progress".into());
     }
     let target = target(&app, &options).await?;
-    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-        let _ = main.hide();
-    }
+    hide_windows(&app);
     close_prompter(&app);
     let dir = paths::new_project_dir(&app).map_err(|e| e.to_string())?;
     let id = file_name(&dir);
@@ -403,14 +406,17 @@ pub async fn take_picture(
     })
     .await;
     let opened = match taken {
-        Ok(()) => crate::commands::editor::open_editor(app.clone(), id).await,
+        Ok(()) => {
+            show_projects_again(&app);
+            crate::commands::editor::open_editor(app.clone(), id).await
+        }
         Err(error) => {
             std::fs::remove_dir_all(&dir).ok();
             Err(error)
         }
     };
     if opened.is_err() {
-        show_main(&app);
+        bring_back(&app);
     }
     opened
 }
@@ -513,16 +519,17 @@ pub async fn toggle_pause(app: AppHandle) -> Result<(), String> {
         }
     })
     .await?;
-    let _ = app.emit(RECORDING_EVENT, if paused { "paused" } else { "recording" });
+    announce(&app, if paused { "paused" } else { "recording" });
     Ok(())
 }
 
 /// Leave a marker the editor shows on its timeline.
 #[tauri::command]
-pub fn mark_moment(state: State<'_, RecordingState>) {
+pub fn mark_moment(app: AppHandle, state: State<'_, RecordingState>) {
     if let Phase::Recording(active) = &*state.phase.lock().unwrap() {
         if let Some(tracker) = &active.tracker {
             tracker.mark();
+            let _ = app.emit(MARKED_EVENT, ());
         }
     }
 }
@@ -621,7 +628,7 @@ fn take_active(state: &RecordingState) -> Result<ActiveTake, String> {
 pub async fn stop_recording(app: AppHandle, state: State<'_, RecordingState>) -> Result<(), String> {
     let mut active = take_active(&state)?;
     close_drawing(&app);
-    let _ = app.emit(RECORDING_EVENT, "finishing");
+    announce(&app, "finishing");
     let result = blocking(move || {
         let stopped = active.take.stop();
         if let Some(tracker) = active.tracker.take() {
@@ -640,15 +647,19 @@ pub async fn stop_recording(app: AppHandle, state: State<'_, RecordingState>) ->
     .await;
     *state.phase.lock().unwrap() = Phase::Idle;
     let opened = match result {
-        Ok(id) => crate::commands::editor::open_editor(app.clone(), id).await,
+        Ok(id) => {
+            show_projects_again(&app);
+            crate::commands::editor::open_editor(app.clone(), id).await
+        }
         Err(error) => Err(error),
     };
     if let Err(error) = &opened {
-        show_main(&app);
-        let _ = app.emit(FAILED_EVENT, error);
+        bring_back(&app);
+        complain(&app, format!("The recording could not be finished: {error}"));
     }
+    state.hidden.lock().unwrap().clear();
     close_controls(&app);
-    let _ = app.emit(RECORDING_EVENT, "idle");
+    announce(&app, "idle");
     opened
 }
 
@@ -667,17 +678,128 @@ pub async fn cancel_recording(app: AppHandle, state: State<'_, RecordingState>) 
     })
     .await;
     *state.phase.lock().unwrap() = Phase::Idle;
-    show_main(&app);
+    bring_back(&app);
     close_controls(&app);
-    let _ = app.emit(RECORDING_EVENT, "idle");
+    announce(&app, "idle");
     result
 }
 
-fn show_main(app: &AppHandle) {
-    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-        let _ = main.show();
-        let _ = main.set_focus();
+/// Tell every window and the tray icon.
+fn announce(app: &AppHandle, phase: &str) {
+    let _ = app.emit(RECORDING_EVENT, phase);
+    crate::tray::refresh(app, phase);
+}
+
+pub fn is_recording(app: &AppHandle) -> bool {
+    matches!(*app.state::<RecordingState>().phase.lock().unwrap(), Phase::Recording(_))
+}
+
+pub fn is_busy(app: &AppHandle) -> bool {
+    !matches!(*app.state::<RecordingState>().phase.lock().unwrap(), Phase::Idle)
+}
+
+/// Put Revate's own windows away, so that they are not in the picture.
+fn hide_windows(app: &AppHandle) {
+    let mut hidden = Vec::new();
+    for label in [MAIN_LABEL, "editor", "projects"] {
+        let Some(window) = app.get_webview_window(label) else { continue };
+        if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) && window.hide().is_ok() {
+            hidden.push(label.to_string());
+        }
     }
+    *app.state::<RecordingState>().hidden.lock().unwrap() = hidden;
+}
+
+/// Show again what [`hide_windows`] put away.
+fn bring_back(app: &AppHandle) {
+    let hidden = std::mem::take(&mut *app.state::<RecordingState>().hidden.lock().unwrap());
+    for window in hidden.iter().filter_map(|label| app.get_webview_window(label)) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The editor takes the place of the other windows, but not of this one.
+fn show_projects_again(app: &AppHandle) {
+    let hidden = app.state::<RecordingState>().hidden.lock().unwrap().iter().any(|label| label == "projects");
+    if let (true, Some(window)) = (hidden, app.get_webview_window("projects")) {
+        let _ = window.show();
+    }
+}
+
+/// Tell the user in the recorder window, opening it if needed.
+pub fn complain(app: &AppHandle, notice: String) {
+    *app.state::<RecordingState>().notice.lock().unwrap() = Some(notice);
+    if let Err(error) = crate::commands::editor::open_recorder(app) {
+        eprintln!("[recording] no window could be opened: {error}");
+    }
+    let _ = app.emit(NOTICE_EVENT, ());
+}
+
+/// What [`complain`] left for the window that asks first.
+#[tauri::command]
+pub fn take_notice(state: State<'_, RecordingState>) -> Option<String> {
+    state.notice.lock().unwrap().take()
+}
+
+/// Remember what the recorder is set to, for the tray and shortcuts.
+#[tauri::command]
+pub fn remember_choice(state: State<'_, RecordingState>, options: Option<RecordOptions>) {
+    *state.choice.lock().unwrap() = Some(options);
+}
+
+/// Record or take a screenshot with what was last chosen, without a window.
+pub async fn start_quickly(app: &AppHandle, picture: bool) -> Result<(), String> {
+    if is_busy(app) {
+        return Ok(());
+    }
+    let state = app.state::<RecordingState>();
+    let asked = Instant::now();
+    let choice = loop {
+        let choice = state.choice.lock().unwrap().clone();
+        match choice {
+            Some(choice) => break choice,
+            None if asked.elapsed() > crate::tray::PATIENCE => break None,
+            None => blocking(|| Ok(std::thread::sleep(Duration::from_millis(100)))).await?,
+        }
+    };
+    let mut options = choice.ok_or("Choose what to record first")?;
+    // What has been unplugged since is left out, as in the recorder.
+    let wanted = (options.mic.take(), options.system_audio.take(), options.camera.take());
+    (options.mic, options.system_audio, options.camera) = blocking(move || {
+        let mic = wanted.0.filter(|id| audio::microphones().is_ok_and(|all| all.contains(id)));
+        let system = wanted.1.filter(|id| audio::system_sources().iter().any(|(other, _)| other == id));
+        let camera = wanted.2.filter(|id| camera::list().iter().any(|other| other.id == *id));
+        Ok((mic, system, camera))
+    })
+    .await?;
+    if platform::is_wayland() {
+        share_screen(app.state(), options.window).await?;
+    }
+    if picture {
+        take_picture(app.clone(), app.state(), options).await
+    } else {
+        start_recording(app.clone(), app.state(), options).await
+    }
+}
+
+/// End the app, keeping what is being recorded.
+pub fn quit(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Ok(mut active) = take_active(&app.state()) {
+            announce(&app, "finishing");
+            let _ = blocking(move || {
+                let _ = active.take.stop();
+                if let Some(tracker) = active.tracker.take() {
+                    let _ = tracker.stop();
+                }
+                finish(&active.dir)
+            })
+            .await;
+        }
+        app.exit(0);
+    });
 }
 
 /// Open the small floating bar that stands in for the recorder window.
@@ -703,7 +825,8 @@ fn show_controls(app: &AppHandle, recorded: PixelRect, shortcuts: bool, whole_sc
         Err(error) => {
             eprintln!("[recording] the control bar could not open: {error}");
             // Something on screen has to be able to stop the recording.
-            return show_main(app);
+            let _ = crate::commands::editor::open_recorder(app);
+            return;
         }
     };
     let place = |m: &tauri::Monitor| {
@@ -744,7 +867,7 @@ fn bar_position(displays: &[(PixelRect, f64)], recorded: PixelRect) -> Option<(i
 }
 
 fn close_controls(app: &AppHandle) {
-    crate::set_shortcuts(app, false);
+    crate::settings::listen(app, false);
     // The recorder may be hidden, and closing the last visible window would end
     // the app, so the caller opens the editor or the recorder around this.
     if let Some(window) = app.get_webview_window(CONTROLS_LABEL) {

@@ -3,7 +3,9 @@ import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Bookmark, Pause, Pencil, Play, Square, Trash2 } from "lucide-react";
 
+import { useSettings } from "@/hooks/useSettings";
 import { INKS, INK_NAMES, savedInk, saveInk } from "@/lib/ink";
+import { showKeys } from "@/lib/keys";
 import {
   canDraw,
   cancelRecording,
@@ -16,7 +18,7 @@ import {
 } from "@/lib/tauri";
 import { clock } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { RecordingStatus } from "@/types/app";
+import type { Action, RecordingStatus } from "@/types/app";
 
 /** The floating bar shown while recording. */
 export default function Controls() {
@@ -48,20 +50,22 @@ export default function Controls() {
       setBusy(false);
     }
   };
-  const mark = () => {
-    void markMoment();
+  const mark = () => void markMoment().catch(console.error);
+  // However it was asked for: here, with a shortcut or in the tray.
+  useAppEvent("marked", () => {
     setMarked(true);
     window.setTimeout(() => setMarked(false), 600);
-  };
+  });
   const stop = () => void run(stopRecording);
   const pause = () => void run(togglePause);
   const draw = () => {
     if (drawable) void run(toggleDrawing);
   };
-  useAppEvent("shortcut-draw", draw);
-  useAppEvent("shortcut-stop", stop);
-  useAppEvent("shortcut-pause", pause);
-  useAppEvent("shortcut-mark", mark);
+  const { page } = useSettings();
+  const keys = (action: Action) => {
+    const set = page?.settings.shortcuts[action];
+    return set && page.shortcutsWork && !page.taken.includes(action) ? ` (${showKeys(set)})` : "";
+  };
 
   // The screen stopped arriving, for example because a display was unplugged.
   const failed = status?.failed && status.phase === "recording";
@@ -95,7 +99,7 @@ export default function Controls() {
         </>
       ) : (
         <>
-          <button type="button" className={cn(button, "bg-red-600 text-white hover:bg-red-500")} title="Stop (Ctrl Shift 2)" aria-label="Stop" disabled={finishing} onClick={stop}>
+          <button type="button" className={cn(button, "bg-red-600 text-white hover:bg-red-500")} title={`Stop${keys("record")}`} aria-label="Stop" disabled={finishing} onClick={stop}>
             <Square className="size-3.5 fill-current" />
           </button>
           <span className="flex flex-1 items-center gap-2 pl-2">
@@ -134,14 +138,14 @@ export default function Controls() {
               </span>
             )}
           </span>
-          <button type="button" className={button} title="Pause or resume (Ctrl Shift 3)" aria-label={paused ? "Resume" : "Pause"} disabled={finishing || busy} onClick={pause}>
+          <button type="button" className={button} title={`Pause or resume${keys("pause")}`} aria-label={paused ? "Resume" : "Pause"} disabled={finishing || busy} onClick={pause}>
             {paused ? <Play className="size-4 fill-current" /> : <Pause className="size-4 fill-current" />}
           </button>
           {drawable && (
             <button
               type="button"
               className={cn(button, status?.drawing && "bg-white text-black hover:bg-white/85 hover:text-black")}
-              title={status?.drawing ? "Stop drawing (Esc)" : "Draw on the screen (Ctrl Shift 5). Shift draws an arrow, Ctrl a box"}
+              title={status?.drawing ? "Stop drawing (Esc)" : `Draw on the screen${keys("draw")}. Shift draws an arrow, Ctrl a box`}
               aria-label="Draw on the screen"
               aria-pressed={status?.drawing}
               disabled={finishing || busy}
@@ -150,7 +154,7 @@ export default function Controls() {
               <Pencil className="size-4" />
             </button>
           )}
-          <button type="button" className={cn(button, marked && "text-amber-400")} title="Mark this moment (Ctrl Shift 4)" aria-label="Mark this moment" disabled={finishing} onClick={mark}>
+          <button type="button" className={cn(button, marked && "text-amber-400")} title={`Mark this moment${keys("mark")}`} aria-label="Mark this moment" disabled={finishing} onClick={mark}>
             <Bookmark className={cn("size-4", marked && "fill-current")} />
           </button>
           <button type="button" className={button} title="Delete this recording" aria-label="Delete this recording" disabled={finishing} onClick={() => setAsking(true)}>
