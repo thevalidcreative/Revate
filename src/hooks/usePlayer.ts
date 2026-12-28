@@ -7,6 +7,19 @@ import type { Rect } from "@/types/app";
 const HEADER = 24;
 const SOUND_DELAY_MS = 350;
 
+/** Fetched whole, because Linux cannot play media straight from `asset:`. */
+async function loadSound(path: string): Promise<HTMLAudioElement> {
+  const reply = await fetch(assetUrl(path));
+  if (!reply.ok) throw new Error(`the sound could not be read (${reply.status})`);
+  return new Audio(URL.createObjectURL(await reply.blob()));
+}
+
+function release(sound: HTMLAudioElement | null) {
+  if (!sound) return;
+  sound.pause();
+  URL.revokeObjectURL(sound.src);
+}
+
 /**
  * Plays the finished video on a canvas.
  *
@@ -140,9 +153,10 @@ export function usePlayer(
     const timer = window.setTimeout(async () => {
       try {
         const path = hasSound ? await previewSound(id) : null;
-        if (!live) return;
-        audio.current?.pause();
-        audio.current = path ? new Audio(assetUrl(path)) : null;
+        const next = path ? await loadSound(path) : null;
+        if (!live) return release(next);
+        release(audio.current);
+        audio.current = next;
         if (audio.current && running.current) {
           audio.current.currentTime = position.current;
           audio.current.play().catch(() => {});
@@ -160,7 +174,8 @@ export function usePlayer(
   useEffect(
     () => () => {
       running.current = false;
-      audio.current?.pause();
+      release(audio.current);
+      audio.current = null;
     },
     [],
   );

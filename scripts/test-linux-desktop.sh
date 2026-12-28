@@ -9,7 +9,9 @@ work=$(mktemp -d)
 pids=()
 cleanup() {
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
-  rm -rf "$work"
+  # The desktop portal leaves a mount behind.
+  if [ -d "$work/doc" ]; then umount -l "$work/doc" 2>/dev/null || fusermount3 -uz "$work/doc" 2>/dev/null || true; fi
+  rm -rf "$work" || true
 }
 trap cleanup EXIT
 

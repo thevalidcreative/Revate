@@ -45,6 +45,18 @@ const LABELS: Record<string, string> = {
   hide: "Hidden",
 };
 
+/** Spread items over as few rows as possible without any overlapping. */
+function rows(items: { start: number; end: number }[]): number[][] {
+  const order = items.map((_, i) => i).sort((a, b) => items[a].start - items[b].start);
+  const out: number[][] = [];
+  for (const index of order) {
+    const free = out.find((row) => items[row[row.length - 1]].end <= items[index].start);
+    if (free) free.push(index);
+    else out.push([index]);
+  }
+  return out;
+}
+
 /** Follow the pointer until it is released. */
 export function drag(
   event: ReactPointerEvent,
@@ -144,7 +156,7 @@ export function Timeline(props: Props) {
   return (
     <div
       ref={box}
-      className="relative overflow-x-auto overflow-y-hidden px-4 pb-3 select-none"
+      className="relative max-h-[38vh] overflow-auto px-4 pb-3 select-none"
       onPointerDown={() => props.onSelect(null)}
     >
       <div className="relative" style={{ width }}>
@@ -239,10 +251,11 @@ export function Timeline(props: Props) {
           )}
         </Track>
 
-        {edit.overlays.length > 0 && (
-          <Track>
-            {edit.overlays.map((overlay, index) =>
-              item(
+        {rows(edit.overlays).map((row, i) => (
+          <Track key={i}>
+            {row.map((index) => {
+              const overlay = edit.overlays[index];
+              return item(
                 "overlay",
                 index,
                 overlay,
@@ -252,10 +265,10 @@ export function Timeline(props: Props) {
                 overlay.source === "secret"
                   ? "bg-rose-700 text-white"
                   : "bg-teal-700 text-white",
-              ),
-            )}
+              );
+            })}
           </Track>
-        )}
+        ))}
 
         {edit.captions.cues.length > 0 && (
           <Track>
