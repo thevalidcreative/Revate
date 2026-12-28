@@ -8,12 +8,12 @@ REM Locate the installer in the same folder as this script
 set "SCRIPT_DIR=%~dp0"
 set "INSTALLER="
 
-for %%F in ("%SCRIPT_DIR%Revate-Setup-*.exe") do (
+for %%F in ("%SCRIPT_DIR%Revate_*-setup.exe") do (
     set "INSTALLER=%%F"
     goto :found
 )
 
-echo Could not find Revate-Setup-*.exe in the same folder as this script.
+echo Could not find Revate_*-setup.exe in the same folder as this script.
 echo Please make sure both files are in the same folder.
 pause
 exit /b 1

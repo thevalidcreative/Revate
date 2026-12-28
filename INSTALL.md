@@ -7,8 +7,8 @@ Pick your platform below.
 ## macOS
 
 1. Download the right `.dmg` for your Mac:
-   - **Apple Silicon (M1/M2/M3):** `Revate-x.y.z-aarch64.dmg`
-   - **Intel:** `Revate-x.y.z-x64.dmg`
+   - **Apple Silicon (M1 or newer):** `Revate_x.y.z_aarch64.dmg`
+   - **Intel:** `Revate_x.y.z_x64.dmg`
 
 2. Open the `.dmg` and drag **Revate.app** into **Applications**.
 
@@ -39,7 +39,7 @@ Pick your platform below.
 
 1. Download both files from this release:
 
-- **`Revate-Setup-x.y.z.exe`** (the installer)
+- **`Revate_x.y.z_x64-setup.exe`** (the installer)
 - **`Fix-Windows.bat`** (the helper)
 
 2. Put them in the **same folder** (e.g. your Downloads folder).
@@ -68,8 +68,8 @@ No helper or extra steps needed — Linux does not quarantine binaries.
 **AppImage (any distro):**
 
 ```bash
-chmod +x Revate-*.AppImage
-./Revate-*.AppImage
+chmod +x Revate_*.AppImage
+./Revate_*.AppImage
 ```
 
 The AppImage uses the FFmpeg installed on your system. If Revate says it is
@@ -81,5 +81,5 @@ missing, install the `ffmpeg` package.
 sudo apt install ./Revate_*.deb
 ```
 
-Revate needs an X11 session. On a Wayland desktop, pick "Xorg" on the login
-screen.
+It works on X11 and on Wayland desktops such as GNOME and KDE, with some limits
+on Wayland that the README lists.

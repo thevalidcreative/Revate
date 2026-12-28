@@ -71,6 +71,10 @@ Recordings never leave your computer. Revate goes online only to download a capt
 - On Linux the control bar cannot be hidden from the video, so when you record the whole screen it starts minimised. The teleprompter shows up too if it is over the part you record.
 - The cursor only changes shape over links and text on Windows and Linux.
 
+## Download
+
+Get the installer for Windows, Linux, or a Mac with an Apple or Intel chip from the [latest release](https://github.com/thevalidcreative/Revate/releases/latest), and see [INSTALL.md](./INSTALL.md) for the first start.
+
 ## Build it yourself
 
 You need [Node.js](https://nodejs.org) 22, [pnpm](https://pnpm.io), [Rust](https://rustup.rs), CMake and Clang, plus [Tauri's system packages](https://v2.tauri.app/start/prerequisites/). On Linux also install `ffmpeg`, `libasound2-dev`, `libpulse-dev` and `libpipewire-0.3-dev`.
@@ -88,6 +92,8 @@ To make an installer:
 ```bash
 pnpm tauri build
 ```
+
+Every push that passes all tests becomes a release. Start commit messages with `feat:` for a new feature (0.2.0 → 0.3.0) or `fix:` for a fix (0.2.0 → 0.2.1); the messages are also the release notes. Changes marked `docs:`, `ci:` or `test:` wait for the next release.
 
 ## Tests
 

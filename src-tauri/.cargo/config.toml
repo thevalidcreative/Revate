@@ -1,0 +1,4 @@
+# The speech library would otherwise be built for exactly the processor of the
+# computer that builds it, and crash on others.
+[env]
+GGML_NATIVE = "OFF"

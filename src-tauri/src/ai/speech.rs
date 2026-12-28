@@ -39,6 +39,11 @@ pub fn transcribe(
     cancel: Arc<AtomicBool>,
     progress: impl FnMut(f64) + 'static,
 ) -> Result<Vec<Cue>> {
+    // The speech library is built for processors from about 2013 on.
+    #[cfg(target_arch = "x86_64")]
+    if !(is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") && is_x86_feature_detected!("bmi2")) {
+        anyhow::bail!("captions need a newer processor than this computer has");
+    }
     let samples = samples(audio)?;
     if samples.len() < RATE / 2 {
         return Ok(Vec::new());
