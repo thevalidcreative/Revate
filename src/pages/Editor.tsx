@@ -63,7 +63,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
   const duration = result?.duration ?? project?.duration ?? 0;
   const player = usePlayer(sessionId, canvas, duration, editor.revision, project?.hasSound || !!edit?.cursor.clickSound || !!edit?.cursor.keySound);
 
-  const [selection, setSelection] = useState<Selection>(null);
+  const [picked, setSelection] = useState<Selection>(null);
   const [scale, setScale] = useState(1);
   const [levels, setLevels] = useState<number[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -79,6 +79,18 @@ export default function Editor({ sessionId }: { sessionId: string }) {
       !edit?.zoom.enabled ? [] : edit.zoom.auto ? (result?.zooms ?? []) : edit.zoom.items,
     [edit, result],
   );
+
+  // Undo can take the selected item away.
+  const selection = useMemo(() => {
+    if (!picked || !edit) return null;
+    const list = {
+      clip: edit.clips,
+      zoom: zooms,
+      overlay: edit.overlays,
+      cue: edit.captions.cues,
+    }[picked.kind];
+    return picked.index < list.length ? picked : null;
+  }, [picked, edit, zooms]);
 
   /** Edit the zooms, taking over from the automatic plan if needed. */
   const changeZooms = useCallback(
@@ -299,6 +311,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
             title={`${COMMAND}E`}
             onClick={() => {
               player.pause();
+              if (cropping) closeCrop(false);
               setExporting(true);
             }}
           >
@@ -430,6 +443,7 @@ export default function Editor({ sessionId }: { sessionId: string }) {
           changeZooms={changeZooms}
           selection={selection}
           onSelect={setSelection}
+          onReveal={() => player.seek(player.time + 0.4)}
           onRemove={remove}
           onCrop={() => {
             player.pause();

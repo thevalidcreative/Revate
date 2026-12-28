@@ -105,7 +105,7 @@ pub async fn open_project(
 ) -> Result<ProjectData, String> {
     let dir = session_dir(&app, &id)?;
     let slot = state.preview.clone();
-    let default_folder = app.path().video_dir().unwrap_or_else(|_| dir.clone());
+    let default_folder = app.path().video_dir().or_else(|_| app.path().home_dir()).unwrap_or_else(|_| dir.clone());
     blocking(move || {
         let edit = Edit::load(&dir);
         let screen = FrameSource::open(&screen_file(&dir)?, Some(1920), PREVIEW_FPS)?;

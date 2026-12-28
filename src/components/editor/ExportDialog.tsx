@@ -236,6 +236,7 @@ export function ExportDialog({
           </button>
         </div>
 
+        <div className="sticky -bottom-5 -mx-5 -mb-5 flex flex-col gap-3 border-t border-border bg-card p-5">
         {saved.length > 0 && (
           <ul className="flex flex-col gap-1.5">
             {saved.map(({ id, path }) => (
@@ -289,6 +290,7 @@ export function ExportDialog({
             {saved.length ? "Export again" : "Export"}
           </Button>
         )}
+        </div>
       </div>
     </div>
   );

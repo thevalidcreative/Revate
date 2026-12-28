@@ -80,6 +80,8 @@ export interface InspectorProps {
   changeZooms: (update: (zooms: Zoom[]) => void) => void;
   selection: Selection;
   onSelect: (selection: Selection) => void;
+  /** Step past the fade-in of something just added at the playhead. */
+  onReveal: () => void;
   onRemove: () => void;
   onCrop: () => void;
   picking: boolean;
@@ -677,7 +679,7 @@ const CALLOUTS: { kind: OverlayKind; label: string; width: number; height: numbe
 ];
 
 function CalloutsPanel(props: InspectorProps) {
-  const { project, edit, change, selection, onSelect, onRemove, sourceTime } = props;
+  const { project, edit, change, selection, onSelect, onRemove, onReveal, sourceTime } = props;
   const index = selection?.kind === "overlay" ? selection.index : -1;
   const chosen = edit.overlays[index];
   const update = (values: Partial<Overlay>) =>
@@ -699,6 +701,7 @@ function CalloutsPanel(props: InspectorProps) {
       });
     });
     onSelect({ kind: "overlay", index: edit.overlays.length });
+    onReveal();
   };
   return (
     <>

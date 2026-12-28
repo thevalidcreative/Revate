@@ -128,12 +128,14 @@ export function Stage({
 
         {box && outline && (
           <>
+            {box.crop && (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
+                <div className="absolute shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]" style={outline} />
+              </div>
+            )}
             <div
-              className={cn(
-                "absolute cursor-move border-2 border-[#8B5CF6]",
-                box.crop && "shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]",
-              )}
-              style={{ ...outline, clipPath: box.crop ? undefined : "none" }}
+              className="absolute cursor-move border-2 border-[#8B5CF6]"
+              style={outline}
               onPointerDown={grab(true, true, true, true)}
             />
             {(box.directional
