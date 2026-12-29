@@ -16,6 +16,8 @@ const group = (label, folder, pages, collapsed = false) => ({
 export default defineConfig({
   site,
   trailingSlash: "always",
+  // Keeps the app's PostCSS settings in the folder above out of this site.
+  vite: { css: { postcss: { plugins: [] } } },
   integrations: [
     starlight({
       title: "Revate",
