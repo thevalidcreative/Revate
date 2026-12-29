@@ -43,11 +43,28 @@ const place = (tool) => join(folder, `${tool}-${target}${suffix}`);
 if (["ffmpeg", "ffprobe"].every((tool) => existsSync(place(tool)))) process.exit(0);
 mkdirSync(folder, { recursive: true });
 
+/** Servers now and then cut a connection or are busy, so ask a few times. */
+async function download(url, attempts = 5) {
+  for (let attempt = 1; ; attempt++) {
+    let problem;
+    try {
+      const reply = await fetch(url);
+      if (reply.ok) return Buffer.from(await reply.arrayBuffer());
+      problem = new Error(`${url} answered ${reply.status}`);
+      // Asking again does not help when the file is not there.
+      if (reply.status < 500 && reply.status !== 429) attempt = attempts;
+    } catch (error) {
+      problem = error;
+    }
+    if (attempt >= attempts) throw problem;
+    console.log(`${problem.cause?.message ?? problem.message}; trying again`);
+    await new Promise((done) => setTimeout(done, 2000 * attempt));
+  }
+}
+
 for (const { tool, url, sha256 } of sources) {
   console.log(`Downloading ${url}`);
-  const reply = await fetch(url);
-  if (!reply.ok) throw new Error(`${url} answered ${reply.status}`);
-  const bytes = Buffer.from(await reply.arrayBuffer());
+  const bytes = await download(url);
   const actual = createHash("sha256").update(bytes).digest("hex");
   if (actual !== sha256) throw new Error(`${url} has checksum ${actual}, expected ${sha256}`);
   if (tool) {
