@@ -1,0 +1,55 @@
+---
+title: Captions
+description: Turn speech into captions on your computer, correct them, and cut the video by its words.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+## Write captions
+
+<Steps>
+
+1. Open **Captions**.
+2. Choose the accuracy. **Balanced** is a good start.
+3. Leave the spoken language on **Detect automatically**, or pick it if the wrong one was found.
+4. Choose **Write captions**. The first time, a model is downloaded.
+
+</Steps>
+
+<Shot name="editor-captions" alt="Caption settings and captions on the timeline" />
+
+| Accuracy | Download | Use it for |
+| --- | --- | --- |
+| Fast | 78 MB | Clear speech and slower computers |
+| Balanced | 148 MB | Most recordings |
+| Best | 574 MB | Accents, names and noisy rooms. The slowest |
+
+Your voice never leaves the computer.
+
+## Correct them
+
+Click a caption on the timeline and change its text or timing. Always check names and technical words. **Add a caption at the playhead** adds one yourself.
+
+**Write them again** replaces all captions, including your corrections.
+
+## Cut words from the video
+
+Select a caption and choose **Cut these words from the video**. The picture and sound of those words are cut out. This is a quick way to remove a sentence that went wrong.
+
+## Change the style
+
+Choose **Box**, **Outline** or **Word by word**, which highlights each word as it is spoken. You can also set size, height on the screen and colour.
+
+## Another language
+
+- **Translate to English** writes English captions from speech in another language.
+- To get other languages, and a translated voice, use [Translate](/automate/translate/).
+
+## Captions as a file
+
+Tick **Caption file** when you [export](/export/export/) to get an SRT file for YouTube and other sites. Turn the captions off under **Appearance** if you want them only in the file and not in the picture.
+
+## No speech was found
+
+Check that the recording has a microphone or computer audio track, that it is not muted, and that the right spoken language is chosen.

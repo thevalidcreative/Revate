@@ -1,0 +1,35 @@
+---
+title: Cursor and clicks
+description: Change how the pointer looks and moves, and show clicks and shortcuts.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+Revate draws the cursor itself, so you can change it after recording. Everything is under **Cursor**.
+
+<Shot name="panel-cursor" alt="The cursor settings: style, colour, size, smoothness, motion blur and click effects" width={340} />
+
+## The pointer
+
+| Setting | What it does |
+| --- | --- |
+| Style | Dark, Light, Colour, Outline or Dot |
+| Cursor and click colour | Used by the coloured styles and the click effects |
+| Size | 0.5× to 5×. Larger is easier to follow on a phone |
+| Smoothness | Turns shaky movement into calm lines |
+| Motion blur | Softens fast movement |
+| Change shape over links and text | A hand over links and a bar over text, on Windows and Linux with X11 |
+| Hide when not moving | Lets the pointer fade away while you talk |
+| Spotlight around the cursor | Darkens everything else |
+
+## Clicks and keys
+
+- **Click effect** draws a ring, pulse or burst at each click.
+- **Press animation** makes the pointer dip as you click.
+- **Show keyboard shortcuts** shows badges for combinations such as Ctrl+C. Normal typing is never shown, because Revate does not store it.
+- **Click sounds** and **Typing sounds** add soft sounds in one of three styles, with their own volume.
+
+## When these settings do nothing
+
+- [Imported videos](/record/import/) have the pointer in the picture already.
+- Some Wayland desktops, such as Sway, can only draw the pointer into the picture. Revate says so when you record.

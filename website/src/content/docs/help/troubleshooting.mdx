@@ -1,0 +1,167 @@
+---
+title: Troubleshooting
+description: Find your problem, see its likely cause, and fix it step by step.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+If you see an exact message, look it up in [Messages explained](/help/messages/).
+
+## Installing and starting
+
+### Windows protected your PC
+
+The installer is not signed yet. Choose **More info**, then **Run anyway**. [Install on Windows](/start/windows/)
+
+### Revate is damaged and can't be opened
+
+macOS says this about unsigned apps from the internet. Run this command, then open Revate again:
+
+```bash
+sudo xattr -cr /Applications/Revate.app
+```
+
+### The AppImage does not start
+
+<Steps>
+
+1. Make sure it may run:
+
+   ```bash
+   chmod +x Revate_*.AppImage
+   ```
+
+2. Start it from a terminal and read the message.
+3. If the message mentions FUSE, install the FUSE 2 library. On Ubuntu 24.04 the package is `libfuse2t64`.
+
+</Steps>
+
+### FFmpeg is missing
+
+On Linux, install the `ffmpeg` package and restart Revate:
+
+```bash
+sudo apt install ffmpeg
+```
+
+On Windows and macOS, FFmpeg comes with Revate. If it is missing, install Revate again.
+
+## Recording
+
+### The recording is black, or macOS refuses to record
+
+Revate does not have the Screen Recording permission, or was not restarted after you gave it.
+
+<Steps>
+
+1. Open **System Settings → Privacy & Security → Screen Recording** and turn Revate on.
+2. If it is on already, turn it off and on again. This is often needed after an update.
+3. Quit Revate completely, also from the tray, and open it again.
+
+</Steps>
+
+Some video services black out their own picture on purpose. Revate cannot record those.
+
+### My voice is missing
+
+<Steps>
+
+1. Check that a microphone was chosen in the recorder. It is **Off** at first.
+2. In the editor, check **Sound**: the microphone volume, and that **Mute everything** is off.
+3. On a Mac, allow Revate under **Microphone** in Privacy & Security and restart it.
+4. On Windows, open **Settings → Privacy & security → Microphone** and allow desktop apps.
+5. Record a few seconds and watch the level on the recording bar.
+
+</Steps>
+
+### The computer's sound is missing
+
+- Choose it under **Computer audio** before recording. It is **Off** at first.
+- On a Mac you need macOS 14.6 or later.
+- If you have several outputs, pick the one you are listening to.
+
+### The recording stutters
+
+- Choose 30 frames per second.
+- Close programs that use much of the processor.
+- Record a window or part of the screen instead of a whole 4K display.
+
+### The wrong thing was recorded
+
+**Window** records a place on the screen. Keep the window still and in front. [More about windows](/record/screen/#window)
+
+### The recording bar is in my video
+
+On Linux it cannot be hidden from the recording. Record a part of the screen, or leave the bar minimised and stop with the [shortcut](/record/shortcuts-and-tray/).
+
+### There are no zooms or click effects
+
+- **macOS:** allow Revate under **Input Monitoring** and **Accessibility**, then restart it.
+- **Wayland:** [allow Revate to see clicks](/record/wayland/#record-clicks).
+- **Imported videos** have no clicks. [Add zooms by hand](/edit/zooms/#add-a-zoom-by-hand).
+
+A recording that you already made does not get its clicks back. Record again after the change.
+
+### The shortcut does nothing
+
+- Another app may use the same keys. [Choose others](/record/shortcuts-and-tray/#change-a-shortcut).
+- Pause, mark and draw only work while recording.
+- On Wayland, [add shortcuts in the desktop's settings](/record/wayland/#shortcuts).
+
+### There is no pencil
+
+[Drawing](/record/drawing/#where-it-works) is not possible on this desktop. It needs X11 and a compositor on Linux.
+
+### Revate closed during a recording
+
+Open **Projects**. Revate repairs the recording. The sound of the last part may be missing.
+
+## Editing
+
+### A download fails
+
+<Steps>
+
+1. Check the internet connection and try again.
+2. In an office, a firewall may block **huggingface.co**. Ask for it to be allowed.
+3. Check that the disk has room. The [sizes](/start/requirements/#downloads-for-optional-features) are listed.
+
+</Steps>
+
+### Captions are wrong
+
+- Choose the spoken language yourself instead of detecting it.
+- Use **Best**.
+- Correct names by hand. They are the most common mistake.
+
+### The preview is slow
+
+Pause other heavy work. The exported video is not affected: every frame is drawn, however long it takes.
+
+### A private detail was not covered
+
+The scan can miss things. Add a cover with **Callouts → Hide**.
+
+## Exporting
+
+### The export fails
+
+<Steps>
+
+1. Check that the disk has room.
+2. Choose another folder. You may not be allowed to write to this one.
+3. Try MP4 at 1080p. If that works, the problem is the format or size.
+
+</Steps>
+
+### The file is too large
+
+See [If the file is too large](/export/formats/#if-the-file-is-too-large).
+
+### The video does not play
+
+Choose **MP4**. ProRes files are meant for editing programs, and some players do not open WebM.
+
+## Still stuck?
+
+[Get help](/help/support/) and tell us what happened.

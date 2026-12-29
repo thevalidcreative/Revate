@@ -1,0 +1,75 @@
+---
+title: Install on Linux
+description: Install Revate from the .deb package or run the AppImage, on X11 or Wayland.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+You need a 64-bit Intel or AMD computer. Both X11 and Wayland work, but Wayland has [some limits](/record/wayland/).
+
+## Install
+
+Download the file you want from **Assets** in the [latest release](https://github.com/thevalidcreative/Revate/releases/latest).
+
+<Tabs syncKey="linux">
+<TabItem label="Debian and Ubuntu">
+
+The `.deb` package also installs FFmpeg and the libraries Revate needs. Run this in the folder with the download:
+
+```bash
+sudo apt install ./Revate_*.deb
+```
+
+Then open **Revate** from your applications, or run `revate` in a terminal.
+
+</TabItem>
+<TabItem label="Other distributions">
+
+The AppImage runs without installing. It uses the FFmpeg on your system, so install the `ffmpeg` package with your package manager first.
+
+```bash
+chmod +x Revate_*.AppImage
+```
+
+```bash
+./Revate_*.AppImage
+```
+
+If AppImages do not start on your system, install the FUSE 2 library. On Ubuntu 24.04 the package is called `libfuse2t64`.
+
+</TabItem>
+</Tabs>
+
+## X11 or Wayland?
+
+Run this to see which one you use:
+
+```bash
+echo $XDG_SESSION_TYPE
+```
+
+On `x11` everything works. On `wayland` your desktop asks what to share each time, and clicks are hidden from apps until you allow them. Read [Recording on Wayland](/record/wayland/) for the setup.
+
+## The tray
+
+Revate can stay in the tray when you close its window. GNOME has no tray of its own, so there Revate closes with its last window, unless you install an extension that adds app indicators.
+
+## Update
+
+Install the newer `.deb` the same way, or replace the AppImage. Your recordings and settings stay.
+
+## Remove
+
+```bash
+sudo apt remove revate
+```
+
+For the AppImage, delete the file. If you also want to delete your recordings and the downloaded models, remove `~/.local/share/com.revate.desktop`.
+
+:::caution
+That folder holds all your recordings. Export or copy the ones you want to keep first.
+:::
+
+## Next
+
+[Make your first recording](/start/first-recording/).

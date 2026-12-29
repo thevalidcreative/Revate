@@ -1,5 +1,8 @@
 # Revate — MVP Specification
 
+> **Historical.** This is the original plan. The app has since grown well past
+> it; see [README.md](./README.md) for what exists today.
+
 > A local-first, open-source screen recorder and auto-editor that turns raw
 > screen captures into polished, shareable videos — automatically.
 

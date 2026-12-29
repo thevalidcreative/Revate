@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{title}}</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 16px; padding: 24px; box-sizing: border-box; background: #111116; color: #fff; font: 16px/1.4 system-ui, sans-serif; }
+  #stage { position: relative; }
+  #stage img { display: block; max-width: 100%; max-height: calc(100vh - 120px); border-radius: 12px; }
+  #spot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #7c5cffb3; cursor: pointer; animation: pulse 1.6s infinite; }
+  #spot:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 #7c5cffb3; } to { box-shadow: 0 0 0 24px #7c5cff00; } }
+  @media (prefers-reduced-motion: reduce) { #spot { animation: none; } }
+  footer { display: flex; align-items: center; gap: 16px; }
+  #text { flex: 1; }
+  footer button { padding: 8px 14px; border: 1px solid #fff4; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  footer button:disabled { opacity: .4; cursor: default; }
+  [hidden] { display: none; }
+</style>
+<main id="stage">
+  <img id="screen" alt="">
+  <button id="spot" aria-labelledby="text"></button>
+</main>
+<footer>
+  <button id="back">Back</button>
+  <span id="text" aria-live="polite"></span>
+  <span id="count"></span>
+</footer>
+<script>
+  const screens = {{screens}};
+  const get = (id) => document.getElementById(id);
+  let at = 0;
+  function show(next) {
+    at = Math.max(0, Math.min(next, screens.length - 1));
+    const { image, text, x, y } = screens[at];
+    const last = at === screens.length - 1;
+    get("screen").src = image;
+    get("text").textContent = last ? "That's it." : text;
+    get("count").textContent = `${at + 1} of ${screens.length}`;
+    get("spot").hidden = last;
+    get("spot").style.left = `${x * 100}%`;
+    get("spot").style.top = `${y * 100}%`;
+    get("back").disabled = at === 0;
+  }
+  get("spot").onclick = () => show(at + 1);
+  get("back").onclick = () => show(at - 1);
+  screens.forEach(({ image }) => { new Image().src = image; });
+  show(0);
+</script>
+</html>

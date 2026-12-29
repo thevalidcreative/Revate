@@ -1,0 +1,40 @@
+---
+title: Cut, trim and change speed
+description: Remove mistakes, shorten the start and end, speed parts up, and add transitions.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+A recording starts as one clip. Everything here works on the clip row of the timeline.
+
+## Remove a part
+
+<Steps>
+
+1. Move the playhead to the start of the part and press <kbd>S</kbd>.
+2. Move it to the end of the part and press <kbd>S</kbd> again.
+3. Click the piece in the middle and press <kbd>Delete</kbd>.
+
+</Steps>
+
+The rest moves together by itself. If you wrote captions first, you can also [cut words](/edit/captions/#cut-words-from-the-video) instead.
+
+## Trim the start or end
+
+Drag the edge of a clip. The cut part is not lost: drag the edge back to get it again.
+
+## Change the speed
+
+Select a clip and choose a speed from **0.5×** to **8×** under **Selected clip**. The sound changes with it. Turn on **Mute this clip** if fast speech is distracting.
+
+To speed up all the waiting at once, use [Tighten the pace](/automate/pacing/).
+
+## Add a transition
+
+Select the second of two clips and choose a **Transition into this clip**: fade, black, white, push, wipe or zoom. Without one, the video simply cuts.
+
+## Good to know
+
+- Zooms, callouts and captions keep their place when you cut something before them.
+- <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes any cut (<kbd>Cmd</kbd> on a Mac).
+- Clips stay in the order you recorded them. They cannot be swapped, and two recordings cannot be joined in one project.

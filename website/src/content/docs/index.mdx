@@ -1,0 +1,56 @@
+---
+title: Revate documentation
+description: Record your screen and get a polished video, on Windows, macOS and Linux. Guides, reference and help for Revate.
+template: splash
+hero:
+  title: Record your screen. Get a polished video.
+  tagline: Revate zooms to your clicks, redraws your cursor and writes your captions. It is free, open source, and everything stays on your computer.
+  actions:
+    - text: Get started
+      link: /start/introduction/
+      icon: right-arrow
+    - text: Download
+      link: https://github.com/thevalidcreative/Revate/releases/latest
+      variant: secondary
+      icon: external
+---
+
+import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import Hero from "../../components/Hero.astro";
+
+<Hero />
+
+## Install it
+
+<CardGrid>
+  <LinkCard title="Windows" href="/start/windows/" description="Windows 10 or 11, 64-bit" />
+  <LinkCard title="macOS" href="/start/macos/" description="macOS 12 or later, Apple or Intel chip" />
+  <LinkCard title="Linux" href="/start/linux/" description="X11 and Wayland, AppImage or .deb" />
+  <LinkCard title="Make your first recording" href="/start/first-recording/" description="From start to exported video in a few minutes" />
+</CardGrid>
+
+## Find what you need
+
+<CardGrid>
+  <Card title="Record" icon="rocket">
+    [Screens, windows and areas](/record/screen/), [sound and webcam](/record/sound-and-webcam/), [drawing on the screen](/record/drawing/) and [shortcuts](/record/shortcuts-and-tray/).
+  </Card>
+  <Card title="Edit" icon="pencil">
+    [Cuts and speed](/edit/clips/), [zooms](/edit/zooms/), [cursor effects](/edit/cursor/), [backgrounds](/edit/look/), [captions](/edit/captions/) and [callouts](/edit/callouts/).
+  </Card>
+  <Card title="Automate" icon="seti:config">
+    [Tighten the pace](/automate/pacing/), [hide private details](/automate/hide-private-details/), add a [voiceover](/automate/voiceover/) or [translate](/automate/translate/) the whole video.
+  </Card>
+  <Card title="Export" icon="document">
+    [Video and GIF](/export/export/), [step-by-step guides and clickable demos](/export/guides-and-demos/), and [where your files are](/export/files/).
+  </Card>
+</CardGrid>
+
+## Something is not working
+
+<CardGrid>
+  <LinkCard title="Troubleshooting" href="/help/troubleshooting/" description="Common problems and how to solve them" />
+  <LinkCard title="Messages explained" href="/help/messages/" description="Look up the exact message you see" />
+  <LinkCard title="Known issues" href="/help/known-issues/" description="Limits of this version, with workarounds" />
+  <LinkCard title="Questions and answers" href="/help/faq/" description="Price, privacy, files and more" />
+</CardGrid>

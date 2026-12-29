@@ -1,73 +1,57 @@
-# =============================================================================
-# Revate Desktop — Production Release Pipeline
-# =============================================================================
-# Builds and publishes Revate for Windows, macOS (ARM + Intel), and Linux.
-# Version source of truth: package.json at the repo root.
+# Builds the installers and publishes them as a new release. Runs by itself when
+# all tests pass (see test.yml), or by hand.
+#
+# The version comes from the commits since the last release: "feat: ..." raises
+# the middle number, "fix: ..." and others the last. See scripts/version.mjs.
 #
 # Optional code-signing secrets: TAURI_PRIVATE_KEY, TAURI_KEY_PASSWORD
-# NOTE: pnpm version is auto-detected from "packageManager" in package.json.
-# =============================================================================
-
-name: Release Revate Desktop
+name: Release
 
 on:
-    push:
-        branches: [main]
-        paths:
-            - "package.json"
-            - "src-tauri/Cargo.toml"
-            - "src-tauri/tauri.conf.json"
-            - ".github/workflows/build-app.yml"
+    workflow_call:
     workflow_dispatch:
         inputs:
             version:
-                description: "Version to release (e.g. 1.2.3). Leave empty to use package.json."
+                description: "Version to release (e.g. 1.2.3). Leave empty to work it out."
                 required: false
                 type: string
 
 permissions:
     contents: write
-    pull-requests: read
 
+# One at a time, so that two never take the same number.
 concurrency:
-    group: release-${{ github.ref }}
-    cancel-in-progress: true
+    group: release
 
 jobs:
-    # ---------------------------------------------------------------------------
-    # Version check
-    # ---------------------------------------------------------------------------
     check-version:
-        name: Check Version
+        name: Choose the version
         runs-on: ubuntu-latest
         outputs:
-            version: ${{ steps.get-version.outputs.version }}
-            should_release: ${{ steps.check.outputs.should_release }}
+            version: ${{ steps.version.outputs.version }}
         steps:
             - uses: actions/checkout@v4
               with:
                   fetch-depth: 0
+                  fetch-tags: true
 
-            - name: Get version
-              id: get-version
+            - name: Work out the version
+              id: version
+              env:
+                  ASKED: ${{ inputs.version }}
               run: |
-                  if [ -n "${{ inputs.version }}" ]; then
-                    VERSION="${{ inputs.version }}"
-                  else
-                    VERSION=$(node -p "require('./package.json').version")
-                  fi
-                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-                  echo "Detected version: $VERSION"
+                  version=$(node scripts/version.mjs next notes.md)
+                  version=${ASKED:-$version}
+                  [ -f notes.md ] || echo "Improvements." > notes.md
+                  if [ -z "$version" ]; then echo "Nothing changed in the app, so there is nothing to release."; fi
+                  if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then echo "v$version exists already."; exit 1; fi
+                  node scripts/version.mjs set "${version:-0.0.0}"
+                  echo "version=$version" | tee -a "$GITHUB_OUTPUT"
 
-            - name: Check if tag exists
-              id: check
-              run: |
-                  if git rev-parse "v${{ steps.get-version.outputs.version }}" >/dev/null 2>&1; then
-                    echo "Tag v${{ steps.get-version.outputs.version }} already exists — skipping."
-                    echo "should_release=false" >> "$GITHUB_OUTPUT"
-                  else
-                    echo "should_release=true" >> "$GITHUB_OUTPUT"
-                  fi
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: notes
+                  path: notes.md
 
     # ---------------------------------------------------------------------------
     # Build (matrix: macOS ARM, macOS Intel, Windows, Linux)
@@ -75,9 +59,9 @@ jobs:
     build:
         name: Build ${{ matrix.name }}
         needs: check-version
-        if: needs.check-version.outputs.should_release == 'true'
+        if: needs.check-version.outputs.version != ''
         runs-on: ${{ matrix.os }}
-        timeout-minutes: 60
+        timeout-minutes: 90
         strategy:
             fail-fast: false
             matrix:
@@ -87,7 +71,7 @@ jobs:
                       target: aarch64-apple-darwin
                       artifact: revate-macos-arm64
                     - name: macOS (Intel)
-                      os: macos-latest
+                      os: macos-15-intel
                       target: x86_64-apple-darwin
                       artifact: revate-macos-x64
                     - name: Windows
@@ -110,8 +94,27 @@ jobs:
                     libxdo-dev libssl-dev libayatana-appindicator3-dev \
                     librsvg2-dev libgtk-3-dev libsoup-3.0-dev \
                     libjavascriptcoregtk-4.1-dev \
-                    libasound2-dev \
-                    libpulse-dev
+                    libasound2-dev libpipewire-0.3-dev \
+                    libpulse-dev cmake clang libclang-dev
+
+            # The app is built on an old Ubuntu so that it runs on old systems.
+            # The Rust bindings need newer PipeWire headers than it has, but only
+            # functions that its library already offers.
+            - name: Get newer PipeWire headers
+              if: matrix.os == 'ubuntu-22.04'
+              run: |
+                  mkdir "$RUNNER_TEMP/pipewire" && cd "$RUNNER_TEMP/pipewire"
+                  for name in libpipewire-0.3-dev libspa-0.2-dev; do
+                    curl -sSfLO "http://archive.ubuntu.com/ubuntu/pool/main/p/pipewire/${name}_1.0.5-1_amd64.deb"
+                  done
+                  printf '%s  %s\n' \
+                    c0b34ed6a34391a94c0711966dbea9b6b5a98758d88813824c05d6662e0b60c9 libpipewire-0.3-dev_1.0.5-1_amd64.deb \
+                    6c99d162e23e13cacf8bc3edc312c60545281078398e52e34dc5ebb4209649dc libspa-0.2-dev_1.0.5-1_amd64.deb \
+                    | sha256sum --check
+                  for file in *.deb; do dpkg -x "$file" .; done
+                  # Newer headers, but the system's own library.
+                  sed -i "s#^includedir=.*#includedir=$PWD/usr/include#" usr/lib/x86_64-linux-gnu/pkgconfig/*.pc
+                  echo "PKG_CONFIG_PATH=$PWD/usr/lib/x86_64-linux-gnu/pkgconfig" >> "$GITHUB_ENV"
 
             - uses: actions/setup-node@v4
               with:
@@ -142,17 +145,23 @@ jobs:
                       ~/.cargo/registry/cache/
                       ~/.cargo/git/db/
                       src-tauri/target/
-                  key: ${{ runner.os }}-cargo-${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-                  restore-keys: ${{ runner.os }}-cargo-${{ matrix.target }}-
+                  key: ${{ runner.os }}-cargo2-${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+                  restore-keys: ${{ runner.os }}-cargo2-${{ matrix.target }}-
 
             - run: pnpm install --frozen-lockfile
+
+            - name: Set the version
+              run: node scripts/version.mjs set ${{ needs.check-version.outputs.version }}
+
+            - name: Fetch the bundled FFmpeg
+              run: node scripts/fetch-ffmpeg.mjs ${{ matrix.target }}
 
             - name: Build Tauri app (targeted)
               if: matrix.target != ''
               env:
                   TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
                   TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-              run: pnpm tauri build --target ${{ matrix.target }}
+              run: bash scripts/build-installers.sh --target ${{ matrix.target }}
 
             - name: Build Tauri app (default target)
               if: matrix.target == ''
@@ -179,65 +188,39 @@ jobs:
     # Publish release
     # ---------------------------------------------------------------------------
     create-release:
-        name: Create GitHub Release
+        name: Publish the release
         needs: [check-version, build]
         if: |
             always() &&
-            needs.check-version.outputs.should_release == 'true' &&
+            needs.check-version.outputs.version != '' &&
             needs.build.result == 'success'
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
             - uses: actions/checkout@v4
 
-            - name: Get version
-              id: v
-              run: |
-                  VERSION=$(node -p "require('./package.json').version")
-                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-                  echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-
             - uses: actions/download-artifact@v4
               with:
                   path: release-artifacts
 
-            - name: Verify required artifacts
-              run: |
-                  set -e
-                  missing=0
-                  check() { find release-artifacts -name "$1" | grep -q . || { echo "MISSING: $1"; missing=1; }; }
-                  check '*.dmg'
-                  check '*.msi'
-                  check '*.AppImage'
-                  check '*.deb'
-                  [ "$missing" -eq 0 ] || exit 1
-                  echo "All expected artifacts present."
-
-            - name: Create or update release
+            - name: Publish
               env:
                   GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ needs.check-version.outputs.version }}
               run: |
                   set -euo pipefail
-                  VERSION="${{ steps.v.outputs.version }}"
-                  TAG="v${VERSION}"
-
-                  mapfile -d '' assets < <(find release-artifacts -type f \( \
-                    -name "*${VERSION}*.dmg" -o \
-                    -name "*${VERSION}*.msi" -o \
-                    -name "*${VERSION}*setup.exe" -o \
-                    -name "*${VERSION}*.AppImage" -o \
-                    -name "*${VERSION}*.deb" \
-                  \) -print0 | sort -z)
-
-                  [ ${#assets[@]} -gt 0 ] || { echo "No versioned assets for ${VERSION}"; exit 1; }
-
-                  gh release view "$TAG" >/dev/null 2>&1 \
-                    && gh release edit "$TAG" --title "Revate Desktop v${VERSION}" \
-                    || gh release create "$TAG" --title "Revate Desktop v${VERSION}" --generate-notes --target "$GITHUB_SHA"
-
-                  gh release upload "$TAG" \
-                      packaging/helpers/Fix-Windows.bat \
-                      INSTALL.md \
-                      --clobber
-
-                  gh release upload "$TAG" "${assets[@]}" --clobber
+                  tag="v$VERSION"
+                  assets=()
+                  for name in aarch64.dmg x64.dmg x64-setup.exe x64_en-US.msi amd64.AppImage amd64.deb; do
+                    file=$(find release-artifacts -type f -name "Revate_${VERSION}_$name" | head -1)
+                    [ -n "$file" ] || { echo "Revate_${VERSION}_$name is missing"; exit 1; }
+                    assets+=("$file")
+                  done
+                  # Nobody sees it until every file is there.
+                  if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+                    gh release delete "$tag" --yes
+                  fi
+                  gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Revate $VERSION" \
+                    --notes-file release-artifacts/notes/notes.md \
+                    "${assets[@]}" packaging/helpers/Fix-Windows.bat INSTALL.md
+                  gh release edit "$tag" --draft=false --latest

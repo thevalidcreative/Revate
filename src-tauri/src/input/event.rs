@@ -37,6 +37,10 @@ pub enum InputEventKind {
     MouseUp { button: MouseButtonName, at: ScreenPoint },
     KeyDown { key: KeyName },
     KeyUp { key: KeyName },
+    CursorShape { shape: String },
+    WindowFocus { app: String, title: String },
+    Scroll { at: ScreenPoint },
+    Marker,
 }
 
 impl InputEvent {
@@ -91,7 +95,7 @@ impl InputEvent {
             InputEventKind::CursorMove { at }
             | InputEventKind::MouseDown { at, .. }
             | InputEventKind::MouseUp { at, .. } => Some(*at),
-            InputEventKind::KeyDown { .. } | InputEventKind::KeyUp { .. } => None,
+            _ => None,
         }
     }
 

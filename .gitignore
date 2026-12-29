@@ -40,7 +40,6 @@ yarn-error.log*
 tmp/
 
 # Rust
-Cargo.lock
 *.pdb
 
 # Coverage
@@ -92,3 +91,10 @@ Thumbs.db
 
 #Ignore cursor AI rules
 .cursor/rules/codacy.mdc
+
+# Written by every build, differently on each system
+src-tauri/gen/schemas
+
+# Downloaded by scripts/fetch-ffmpeg.mjs
+src-tauri/binaries
+screenshot.png

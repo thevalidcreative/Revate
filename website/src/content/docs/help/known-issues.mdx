@@ -1,0 +1,48 @@
+---
+title: Known issues
+description: Limits and compatibility problems in the current version, with workarounds.
+---
+
+
+These are known today. New versions are listed on the [releases page](https://github.com/thevalidcreative/Revate/releases).
+
+## All systems
+
+| Issue | Workaround |
+| --- | --- |
+| The installers are not signed, so the system warns about them | Follow the guide for [Windows](/start/windows/) or [macOS](/start/macos/) |
+| Revate does not update itself | Install the [latest release](https://github.com/thevalidcreative/Revate/releases/latest) over the old one |
+| **Window** records a place on the screen and does not follow the window, except on Wayland | Keep the window still and in front |
+| Only one display can be recorded at a time | Make one recording for each |
+| Clips cannot be reordered, and recordings cannot be joined | Export and join them in another program |
+| [Hide private details](/automate/hide-private-details/) can miss things | Always watch the video and add covers by hand |
+
+## macOS
+
+| Issue | Workaround |
+| --- | --- |
+| Computer audio needs macOS 14.6 or later | Update macOS, or use a virtual audio device and choose it as the microphone |
+| Permissions only work after a restart of Revate | Quit it completely and open it again |
+| The cursor does not change shape over links and text | None |
+
+## Linux on X11
+
+| Issue | Workaround |
+| --- | --- |
+| The recording bar and the teleprompter cannot be hidden from the video | Record part of the screen, or stop with the shortcut. Put the teleprompter outside the recorded part |
+| Drawing needs a compositor | Turn it on in the desktop's settings |
+| GNOME shows no tray icon | Install an extension for app indicators |
+
+## Linux on Wayland
+
+| Issue | Workaround |
+| --- | --- |
+| Clicks and shortcuts are hidden from apps | [Allow Revate to see them](/record/wayland/#record-clicks) |
+| Part of the screen cannot be chosen | [Crop](/edit/look/#crop) in the editor |
+| Revate's shortcuts do not work | [Add them in the desktop's settings](/record/wayland/#shortcuts) |
+| Drawing on the screen is not possible | Add [callouts](/edit/callouts/) afterwards |
+| No cursor effects on Sway and similar desktops | None |
+
+## What has been tested
+
+Every version records a real screen and starts the real app on Windows, macOS (both chips) and Linux before it is released. That happens on test computers without a webcam, a microphone or a second display. If something goes wrong with your hardware, please [report it](/help/support/).

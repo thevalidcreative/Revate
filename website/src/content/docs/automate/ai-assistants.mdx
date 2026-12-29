@@ -1,0 +1,48 @@
+---
+title: AI assistants
+description: Let an assistant on your computer edit and export recordings through the Model Context Protocol.
+---
+
+
+Revate includes a [Model Context Protocol](https://modelcontextprotocol.io) server. An assistant that supports local servers, such as Claude, can then work on your recordings: "Shorten my last recording, add a title and export it as a GIF."
+
+## Connect it
+
+Add a local server to your assistant with the command `revate` and the argument `mcp`. Many assistants use a file like this:
+
+```json
+{
+  "mcpServers": {
+    "revate": {
+      "command": "revate",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+On Windows, macOS and with the AppImage, replace `revate` after `"command"` with the [full path](/automate/command-line/#find-the-command). In a JSON file on Windows, write each `\` twice.
+
+## What it can do
+
+| Tool | What it does |
+| --- | --- |
+| `list_recordings` | Shows your recordings |
+| `read_edit` | Reads the settings of a project |
+| `change_edit` | Changes them, for example cuts, zooms and callouts |
+| `see_frame` | Looks at one moment of the finished video |
+| `add_voiceover` | Speaks a line of text |
+| `translate_recording` | Makes a copy in another language |
+| `export_video` | Saves a video or GIF |
+| `write_guide` | Saves a step-by-step guide |
+| `import_video` | Brings in a file |
+
+It cannot start a recording or delete one.
+
+:::caution[Close the recording first]
+Do not keep a recording open in the editor while an assistant changes it. The editor would save its own version over the changes.
+:::
+
+## Privacy
+
+Revate itself sends nothing. The assistant, however, sees the edits and pictures it asks for and may send them to its own provider. Do not use it with recordings that must stay private, unless the assistant also runs on your computer.

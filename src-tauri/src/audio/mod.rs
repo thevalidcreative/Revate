@@ -1,7 +1,5 @@
-//! Audio capture and processing.
-//! Handles microphone and system audio capture, mixing, and processing.
-//! Provides audio track management for recording sessions.
+//! Audio capture: the microphone, and what the computer is playing.
 
-pub mod mic;
-pub mod system;
-pub mod mixer;
+pub mod capture;
+pub mod mix;
+pub mod track;

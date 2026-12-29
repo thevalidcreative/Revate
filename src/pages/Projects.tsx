@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { confirm } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Pencil, RefreshCw, Trash2, Video } from "lucide-react";
+import { confirm, open as chooseFile } from "@tauri-apps/plugin-dialog";
+import { FileUp, FolderOpen, Pencil, RefreshCw, Trash2, Video } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/Layout/AppShell";
@@ -11,12 +11,13 @@ import { cn } from "@/lib/utils";
 import {
   assetUrl,
   deleteProject,
+  importProject,
   listProjects,
-  makeThumbnail,
-  openProjectInEditor,
+  openEditor,
   renameProject,
+  useAppEvent,
 } from "@/lib/tauri";
-import type { ProjectInfo } from "@/types/events";
+import type { ProjectInfo } from "@/types/app";
 
 function formatDuration(ms: number) {
   const total = Math.round(ms / 1000);
@@ -41,14 +42,12 @@ function formatSize(bytes: number) {
  * Projects window body — rendered in its own webview on
  * `index.html?projects=1` (see `App.tsx`).
  *
- * One compact row per session folder, newest first. Posters are generated
- * lazily: a row that arrives without a `thumb.jpg` asks for one exactly once.
+ * One compact row per recording, newest first.
  */
 export default function Projects() {
   const [items, setItems] = useState<ProjectInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const requestedThumbs = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     try {
@@ -64,42 +63,42 @@ export default function Projects() {
     void load();
   }, [load]);
 
-  // Lazily fill in missing posters, once per session.
-  useEffect(() => {
-    for (const item of items) {
-      if (item.thumbPath || requestedThumbs.current.has(item.id)) continue;
-      requestedThumbs.current.add(item.id);
-
-      void makeThumbnail(item.id)
-        .then((path) => {
-          if (!path) return;
-          setItems((prev) =>
-            prev.map((row) =>
-              row.id === item.id ? { ...row, thumbPath: path } : row,
-            ),
-          );
-        })
-        .catch(() => {
-          /* a missing poster is not worth a toast */
-        });
-    }
-  }, [items]);
-
   const open = useCallback((id: string) => {
-    void openProjectInEditor(id).catch((error) => toast.error(String(error)));
+    void openEditor(id).catch((error) => toast.error(String(error)));
   }, []);
+
+  /** How far an import has come, while one runs. */
+  const [importing, setImporting] = useState<number | null>(null);
+  useAppEvent<{ task: string; value: number }>("task-progress", (event) => {
+    if (event.task === "import") setImporting((old) => (old === null ? null : event.value));
+  });
+  const bringIn = async () => {
+    const path = await chooseFile({
+      filters: [
+        { name: "Videos and pictures", extensions: ["mp4", "mov", "mkv", "webm", "avi", "m4v", "png", "jpg", "jpeg"] },
+      ],
+    });
+    if (typeof path !== "string") return;
+    setImporting(0);
+    try {
+      open(await importProject(path));
+      await load();
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setImporting(null);
+    }
+  };
 
   const commitRename = useCallback(async (item: ProjectInfo, next: string) => {
     setRenaming(null);
     const name = next.trim();
-    if (!name || name === item.id) return;
+    if (!name || name === item.name) return;
 
     try {
-      const actual = await renameProject(item.id, name);
+      await renameProject(item.id, name);
       setItems((prev) =>
-        prev.map((row) =>
-          row.id === item.id ? { ...row, id: actual, name: actual } : row,
-        ),
+        prev.map((row) => (row.id === item.id ? { ...row, name } : row)),
       );
       toast.success("Renamed");
     } catch (error) {
@@ -127,6 +126,17 @@ export default function Projects() {
     <AppShell
       label="Projects"
       actions={
+        <>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={importing !== null}
+          onClick={() => void bringIn()}
+          className="h-7 gap-1.5 rounded-md px-2 text-[12px] font-medium"
+        >
+          <FileUp className="size-3.5" />
+          {importing === null ? "Import a file" : `Importing ${Math.round(importing * 100)}%`}
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -136,6 +146,7 @@ export default function Projects() {
           <RefreshCw className="size-3.5" />
           Refresh
         </Button>
+        </>
       }
     >
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4">
@@ -146,7 +157,7 @@ export default function Projects() {
             </p>
           ) : items.length === 0 ? (
             <p className="py-16 text-center text-[13px] text-muted-foreground">
-              📁 No projects yet — record something first.
+              No recordings yet. The ones you make will appear here.
             </p>
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
@@ -206,7 +217,7 @@ function ProjectRow({
         className="absolute inset-0 rounded-none"
       />
 
-      <div className="relative z-10 flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-secondary">
+      <div className="pointer-events-none relative z-10 flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-secondary">
         {item.thumbPath ? (
           <img
             src={assetUrl(item.thumbPath)}
@@ -218,7 +229,13 @@ function ProjectRow({
         )}
       </div>
 
-      <div className="relative z-10 min-w-0 flex-1">
+      <div
+        className={cn(
+          "relative z-10 min-w-0 flex-1",
+          // Clicks on the text belong to the button underneath.
+          !renaming && "pointer-events-none",
+        )}
+      >
         {renaming ? (
           <input
             autoFocus

@@ -1,0 +1,46 @@
+---
+title: Export a video
+description: Save one recording as a video, vertical video, GIF, guide, demo or caption file.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+Choose **Export** at the top right, or press <kbd>Ctrl</kbd>+<kbd>E</kbd> (<kbd>Cmd</kbd>+<kbd>E</kbd> on a Mac).
+
+<Shot name="export" alt="The export window with eight kinds of output, file type, resolution, frame rate and quality" width={460} />
+
+<Steps>
+
+1. **Tick what you want.** You can choose several. They are made one after another.
+2. **Choose the file type, resolution, frames per second and quality** for the videos.
+3. **Check the folder** under **Save in**.
+4. **Choose Export.** When a file is ready, **Show in folder** opens its place.
+
+</Steps>
+
+## What you can make
+
+| Output | What you get |
+| --- | --- |
+| Video | Exactly what the preview shows |
+| Vertical video | 9:16, following the cursor |
+| Square video | 1:1, following the cursor |
+| GIF | 540p, 15 frames per second, without sound |
+| [Step-by-step guide](/export/guides-and-demos/) | A web page with a picture for each click |
+| [Clickable demo](/export/guides-and-demos/#clickable-demo) | A web page people click through |
+| [Scrolling screenshot](/export/scrolling-screenshots/) | One tall picture of a page |
+| Caption file | An SRT file, if the project has [captions](/edit/captions/) |
+
+An output that is greyed out tells you what is missing, for example "Needs clicks in the recording".
+
+## Which settings?
+
+**MP4**, **1080p**, **60** and **Good** suit most uses. For anything else see [Formats and quality](/export/formats/).
+
+## Good to know
+
+- Files are never overwritten. A second export gets a number, such as "Demo 2".
+- If you stop an export, nothing half-finished is left behind.
+- Your videos go to the Videos folder (Movies on a Mac) until you choose another one.
+- Exporting uses much of the processor. A long 4K video can take a while, so try a short part first.

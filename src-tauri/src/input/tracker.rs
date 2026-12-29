@@ -58,8 +58,11 @@ struct Active {
     /// When the last cursor sample was written, for throttling.
     last_sample_ms: f64,
     last_flush_ms: f64,
+    last_scroll_ms: f64,
     /// Events the OS dropped while we were not recording.
     dropped: u64,
+    /// Ctrl/Alt/Meta keys currently held.
+    held: std::collections::HashSet<String>,
 }
 
 /// The installed writer, if a take is in progress.
@@ -77,6 +80,18 @@ fn slot() -> &'static Mutex<Option<Active>> {
 /// indefinitely. That is what left a stopped take sitting on "Finishing…"
 /// forever: the stop never got to run.
 static RECORDING: AtomicBool = AtomicBool::new(false);
+
+/// The pointer is a pen: its clicks and the keys for it are not part of the demo.
+static DRAWING: AtomicBool = AtomicBool::new(false);
+
+pub fn set_drawing(on: bool) {
+    DRAWING.store(on, Ordering::SeqCst);
+}
+
+fn belongs_to_drawing(event: &rdev::EventType) -> bool {
+    use rdev::EventType::*;
+    matches!(event, ButtonPress(_) | ButtonRelease(_) | KeyPress(_) | Wheel { .. })
+}
 
 /// Result of the one-time listener start, cached for the process lifetime.
 ///
@@ -132,10 +147,13 @@ enum ListenerState {
 }
 
 fn denied_message() -> String {
-    "input tracking is unavailable — grant Revate Accessibility access in \
-     System Settings → Privacy & Security, or the recording will keep the \
-     system cursor instead of drawing its own"
-        .to_string()
+    if cfg!(target_os = "macos") {
+        "mouse effects are off for this recording. Allow Revate under System Settings → \
+         Privacy & Security → Accessibility to turn them on"
+    } else {
+        "mouse effects are off for this recording because Revate could not read the pointer"
+    }
+    .to_string()
 }
 
 
@@ -152,9 +170,10 @@ impl Tracker {
     ///
     /// `clock` is the shared origin — the same one the video was started
     /// against — so event timestamps line up with the video's `t = 0`.
-    pub fn start(dir: &Path, clock: SharedClock) -> Result<Self> {
-        if let Err(message) = ensure_listener() {
-            return Err(anyhow!(message));
+    pub fn start(dir: &Path, clock: SharedClock, pointer: Option<(f64, f64)>) -> Result<Self> {
+        let wayland = crate::capture::platform::is_wayland();
+        if !wayland {
+            ensure_listener().map_err(|message| anyhow!(message))?;
         }
         if slot().lock().unwrap().is_some() {
             return Err(anyhow!("input tracking is already running"));
@@ -166,16 +185,37 @@ impl Tracker {
             stop: stop.clone(),
             clock,
             writer,
-            last: ScreenPoint { x: 0.0, y: 0.0 },
+            last: pointer.map_or(ScreenPoint { x: 0.0, y: 0.0 }, |(x, y)| ScreenPoint { x, y }),
             last_sample_ms: f64::NEG_INFINITY,
             last_flush_ms: 0.0,
+            last_scroll_ms: f64::NEG_INFINITY,
             dropped: 0,
+            held: Default::default(),
         });
         // Opened only once the writer is in place, so the callback can never see
         // the gate open with nothing to write into.
         RECORDING.store(true, Ordering::SeqCst);
+        if let Some((x, y)) = pointer {
+            // A pointer that has not moved yet sends no event, but is on screen.
+            record(|t| RawEvent::cursor_move(t, x, y));
+        }
+        #[cfg(target_os = "linux")]
+        if wayland {
+            super::evdev::listen(stop.clone(), handle);
+        }
+        spawn_watchers(stop.clone());
 
         Ok(Self { stop })
+    }
+
+    /// Stop or restart collecting without closing the trail.
+    pub fn set_paused(&self, paused: bool) {
+        RECORDING.store(!paused, Ordering::SeqCst);
+    }
+
+    /// Mark this moment.
+    pub fn mark(&self) {
+        record(RawEvent::marker);
     }
 
     /// Stop recording, flush and close the file.
@@ -210,20 +250,74 @@ impl Tracker {
     }
 }
 
+/// Write one event into the running take, stamped with the take's clock.
+fn record(make: impl FnOnce(f64) -> RawEvent) {
+    if !RECORDING.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(active) = slot().lock().ok().as_mut().and_then(|g| g.as_mut()) {
+        let event = make(active.clock.now_ms());
+        let _ = active.writer.write(&event);
+    }
+}
+
+/// Watch what the OS has no events for: the pointer's shape and the front window.
+fn spawn_watchers(stop: Arc<AtomicBool>) {
+    let flag = stop.clone();
+    std::thread::spawn(move || {
+        let mut probe = super::shape::ShapeProbe::new();
+        let mut last = None;
+        while !flag.load(Ordering::Relaxed) {
+            if RECORDING.load(Ordering::Relaxed) {
+                let shape = probe.current();
+                if shape.is_some() && shape != last {
+                    last = shape;
+                    record(|t| RawEvent::shape(t, shape.unwrap_or("arrow")));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(33));
+        }
+    });
+    std::thread::spawn(move || {
+        let mut last = None;
+        while !stop.load(Ordering::Relaxed) {
+            if RECORDING.load(Ordering::Relaxed) {
+                let front = crate::capture::windows::active();
+                if front.is_some() && front != last {
+                    let (app, title) = front.clone().unwrap_or_default();
+                    last = front;
+                    record(|t| RawEvent::focus(t, app, title));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+}
+
 /// The `rdev` callback. Runs on the listener thread for the app's lifetime.
 ///
 /// `rdev` hands us a wrapper `Event`; the timestamp it carries is its own
 /// (wall-clock), so we re-stamp against our clock instead — that is what keeps
 /// the trail on the same timeline as the video.
 fn handle_event(event: rdev::Event) {
-    // Cheap rejection first, with no lock. Once a take has stopped there is
-    // nothing to write, and bailing out here is what stops a live pointer from
-    // starving `Tracker::stop` of the writer mutex (see `RECORDING`).
+    handle(event.event_type);
+}
 
+/// The pointer moved, as told by the screen being shared.
+#[cfg(target_os = "linux")]
+pub fn pointer_at(x: f64, y: f64) {
+    handle(rdev::EventType::MouseMove { x, y });
+}
+
+fn handle(event: rdev::EventType) {
     // Cheap rejection first, with no lock. Once a take has stopped there is
     // nothing to write, and bailing out here is what stops a live pointer from
     // starving `Tracker::stop` of the writer mutex (see `RECORDING`).
     if !RECORDING.load(Ordering::Relaxed) {
+        return;
+    }
+
+    if DRAWING.load(Ordering::Relaxed) && belongs_to_drawing(&event) {
         return;
     }
 
@@ -240,7 +334,7 @@ fn handle_event(event: rdev::Event) {
     }
 
     let now = active.clock.now_ms();
-    let Some(event) = to_raw(event.event_type, active, now) else {
+    let Some(event) = to_raw(event, active, now) else {
         active.dropped += 1;
         return;
     };
@@ -288,14 +382,31 @@ fn to_raw(event: rdev::EventType, active: &mut Active, now: f64) -> Option<RawEv
             last.x,
             last.y,
         )),
-        rdev::EventType::KeyPress(key) => Some(RawEvent::key(now, EventKind::KeyDown, key_name(&key))),
+        rdev::EventType::KeyPress(key) => {
+            let name = format!("{key:?}");
+            if is_modifier(&name) {
+                active.held.insert(name.clone());
+            }
+            let key = private_key(&name, !active.held.is_empty());
+            Some(RawEvent::key(now, EventKind::KeyDown, key))
+        }
         rdev::EventType::KeyRelease(key) => {
-            Some(RawEvent::key(now, EventKind::KeyUp, key_name(&key)))
+            let name = format!("{key:?}");
+            let shortcut = !active.held.is_empty();
+            active.held.remove(&name);
+            Some(RawEvent::key(now, EventKind::KeyUp, private_key(&name, shortcut)))
         }
         // Scrolling is not part of the schema and not interesting to zoom on.
         // Returning `None` here means "throttled away", which is exactly the
         // accounting we want — it does not inflate the dropped counter's meaning.
-        rdev::EventType::Wheel { .. } => None,
+        rdev::EventType::Wheel { .. } => {
+            // Only "something scrolled here", for pacing; at most ten a second.
+            if now - active.last_scroll_ms < 100.0 {
+                return None;
+            }
+            active.last_scroll_ms = now;
+            Some(RawEvent::scroll(now, last.x, last.y))
+        }
     }
 }
 
@@ -308,10 +419,29 @@ fn button_name(button: rdev::Button) -> MouseButtonName {
     }
 }
 
-/// `rdev` has a ~120-variant key enum; we only need a stable *name* for it, and
-/// the letters/names split lives in [`KeyName::from_platform`].
-fn key_name(key: &rdev::Key) -> KeyName {
-    KeyName::from_platform(&format!("{key:?}"))
+/// Keys that turn a key press into a shortcut. Shift alone does not: it is part
+/// of ordinary typing.
+fn is_modifier(name: &str) -> bool {
+    ["Control", "Meta", "Alt"].iter().any(|m| name.starts_with(m))
+}
+
+/// The key name that is safe to store.
+///
+/// A list of letter keys *is* the text that was typed, passwords included. So a
+/// character is only named as part of a shortcut; otherwise the file just says
+/// that some key was pressed, which is all the sounds and pacing need.
+fn private_key(name: &str, shortcut: bool) -> KeyName {
+    const HARMLESS: [&str; 24] = [
+        "Return", "Escape", "Tab", "Space", "Backspace", "Delete", "UpArrow", "DownArrow",
+        "LeftArrow", "RightArrow", "Home", "End", "PageUp", "PageDown", "ShiftLeft", "ShiftRight",
+        "ControlLeft", "ControlRight", "MetaLeft", "MetaRight", "Alt", "AltGr", "CapsLock", "Insert",
+    ];
+    let function = name.len() > 1 && name.starts_with('F') && name[1..].parse::<u8>().is_ok();
+    if shortcut || function || HARMLESS.contains(&name) {
+        KeyName::from_platform(name)
+    } else {
+        KeyName::Named("Hidden".into())
+    }
 }
 
 /// Best-effort flush of anything still buffered, for the error paths.
@@ -349,6 +479,8 @@ mod tests {
             last_sample_ms,
             last_flush_ms: 0.0,
             dropped: 0,
+            held: Default::default(),
+            last_scroll_ms: f64::NEG_INFINITY,
         }
     }
 
@@ -365,6 +497,14 @@ mod tests {
         let data = event.data.unwrap();
         assert_eq!((data.x, data.y), (Some(40.0), Some(60.0)));
         assert_eq!(event.kind, EventKind::CursorMove);
+    }
+
+    #[test]
+    fn a_pen_moves_but_does_not_click_or_type() {
+        use rdev::EventType::*;
+        assert!(belongs_to_drawing(&ButtonPress(rdev::Button::Left)) && belongs_to_drawing(&KeyPress(rdev::Key::Num1)));
+        // Letting go of the shortcut that took the pen out has to be noticed.
+        assert!(!belongs_to_drawing(&MouseMove { x: 1.0, y: 1.0 }) && !belongs_to_drawing(&KeyRelease(rdev::Key::ShiftLeft)));
     }
 
     #[test]
@@ -449,6 +589,8 @@ mod tests {
             last_sample_ms: f64::NEG_INFINITY,
             last_flush_ms: 0.0,
             dropped: 0,
+            held: Default::default(),
+            last_scroll_ms: f64::NEG_INFINITY,
         });
         RECORDING.store(true, Ordering::SeqCst);
 

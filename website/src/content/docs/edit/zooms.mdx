@@ -1,0 +1,48 @@
+---
+title: Zooms
+description: How automatic zooms work, how to change them, and how to add your own.
+---
+
+import Shot from "../../../components/Shot.astro";
+
+<Shot name="editor-zoom" alt="A zoom selected on the timeline, with its level and options on the right" />
+
+## Automatic zooms
+
+Revate plans zooms from your clicks and typing. A zoom begins shortly before the click, stays while you work in the same area, and glides back afterwards. The last click is left out, because it is usually the one that stops the recording.
+
+These settings under **Zoom** change all of them:
+
+| Setting | What it does |
+| --- | --- |
+| Zoom | Turns zooming on or off |
+| Frame what was clicked | Shows the whole button, form or menu, not only the pointer |
+| Zoom strength | How close automatic zooms go |
+| Camera speed | How quickly the view moves |
+| Motion blur | Softens fast movement |
+
+## Change one zoom
+
+Click it on the timeline. You can drag it, change its length by its edges, or delete it with <kbd>Delete</kbd>. The settings let you change:
+
+- **Level**, from 1.1× to 4×
+- **Follow the cursor**, to keep the pointer in view
+- **Jump instead of gliding**, for a hard cut to the zoom
+- **Choose where to zoom**, by clicking a place in the preview
+
+As soon as you change a zoom, the plan becomes yours and Revate no longer moves the zooms for you. **Go back to automatic zooms** starts over.
+
+## Add a zoom by hand
+
+Move the playhead to an empty place and press <kbd>Z</kbd>, or choose **Zoom** in the toolbar. If there is already a zoom, Revate tells you.
+
+## Why is there no zoom?
+
+- The recording has no clicks or typing. On Wayland they are [hidden from apps](/record/wayland/#record-clicks) at first, and on a Mac Revate needs the [Input Monitoring permission](/start/macos/#give-permissions).
+- It was [imported](/record/import/), so Revate does not know where you clicked.
+- **Zoom** is turned off.
+
+## Tips
+
+- Two or three zooms a minute are enough for most videos.
+- Click on purpose and wait a moment afterwards. That gives calm zooms.

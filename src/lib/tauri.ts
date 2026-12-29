@@ -1,117 +1,173 @@
 // Typed wrappers around the Rust commands registered in `src-tauri/src/lib.rs`.
-// Keeping them in one place means the UI never has to remember command names or
-// argument casing (Tauri maps camelCase JS keys onto snake_case Rust params).
+import { useEffect, useRef } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import type {
-  AudioDevice,
+  Clip,
+  Cue,
+  Device,
   DisplayRect,
-  ExportArgs,
-  OverlayOptions,
+  Edit,
+  EditResult,
+  ExportSettings,
+  Line,
+  Overlay,
+  ProjectData,
   ProjectInfo,
-  SessionAnalysis,
-  SessionInfo,
-  StartRecordingArgs,
-  StopResult,
-} from "@/types/events";
+  RecordingStatus,
+  RecordOptions,
+  Rect,
+  Settings,
+  SettingsPage,
+  SystemCheck,
+  WindowInfo,
+} from "@/types/app";
 
-// ---------- Displays ----------
-
-export const listDisplayRects = () =>
-  invoke<DisplayRect[]>("list_display_rects");
-
-export const getSelectedDisplay = () =>
+export const systemCheck = () => invoke<SystemCheck>("system_check");
+export const listDisplays = () => invoke<DisplayRect[]>("list_display_rects");
+export const selectedDisplay = () =>
   invoke<number | null>("get_selected_display");
+export const openPicker = () => invoke<void>("open_display_picker");
+export const closePickers = () => invoke<void>("close_all_pickers");
+export const displayChosen = (index: number, area: Rect | null) =>
+  invoke<void>("display_chosen", { index, area });
 
-/** Spawn one overlay window per monitor. */
-export const openDisplayPicker = () => invoke<void>("open_display_picker");
+export const listMicrophones = () => invoke<Device[]>("list_audio_inputs");
+export const listSystemAudio = () =>
+  invoke<Device[]>("list_system_audio_devices");
+export const listCameras = () => invoke<Device[]>("list_cameras");
+export const listWindows = () => invoke<WindowInfo[]>("list_windows");
 
-export const closeAllPickers = () => invoke<void>("close_all_pickers");
+export const startRecording = (options: RecordOptions) =>
+  invoke<void>("start_recording", { options });
+/** On Wayland the desktop itself asks what to share. */
+export const shareScreen = (window: boolean) =>
+  invoke<void>("share_screen", { window });
+export const stopSharing = () => invoke<void>("stop_sharing");
+export const takePicture = (options: RecordOptions) =>
+  invoke<void>("take_picture", { options });
+/** For the tray and shortcuts; null when something still has to be chosen. */
+export const rememberChoice = (options: RecordOptions | null) =>
+  invoke<void>("remember_choice", { options });
+export const takeNotice = () => invoke<string | null>("take_notice");
+export const getSettings = () => invoke<SettingsPage>("get_settings");
+export const saveSettings = (settings: Settings) =>
+  invoke<SettingsPage>("save_settings", { settings });
+/** Let the next keys reach the page instead of doing something. */
+export const pauseShortcuts = (paused: boolean) =>
+  invoke<void>("pause_shortcuts", { paused });
+export const togglePrompter = () => invoke<void>("toggle_prompter");
+export const recordingStatus = () =>
+  invoke<RecordingStatus>("recording_status");
+export const togglePause = () => invoke<void>("toggle_pause");
+export const markMoment = () => invoke<void>("mark_moment");
+export const canDraw = () => invoke<boolean>("can_draw");
+export const toggleDrawing = () => invoke<void>("toggle_drawing");
+export const stopRecording = () => invoke<void>("stop_recording");
+export const cancelRecording = () => invoke<void>("cancel_recording");
 
-/** Confirm the display shown in the current picker window. */
-export const displayChosen = (index: number) =>
-  invoke<DisplayRect>("display_chosen", { index });
-
-// ---------- Audio ----------
-
-export const listAudioInputs = () => invoke<AudioDevice[]>("list_audio_inputs");
-
-export const listSystemAudioDevices = () =>
-  invoke<AudioDevice[]>("list_system_audio_devices");
-
-// ---------- Recording ----------
-
-export const startRecording = (args: StartRecordingArgs) =>
-  invoke<string>("start_recording", { ...args });
-
-export const stopRecording = () => invoke<StopResult>("stop_recording");
-
-export const isRecording = () => invoke<boolean>("is_recording");
-
-/** Re-mux an existing project folder into `final.mp4`. */
-export const muxRecording = (projectDir: string) =>
-  invoke<string>("mux_recording", { projectDir });
-
-// ---------- Editor window ----------
-
-/** Close the recorder and hand `sessionId` to a fresh editor window. */
-export const openEditor = (sessionId: string) =>
-  invoke<void>("open_editor", { sessionId });
-
-/** Reopen the recorder and retire the editor window. */
+export const openProject = (id: string, previewSize: number) =>
+  invoke<ProjectData>("open_project", { id, previewSize });
+/** True when automatic zooms may have changed. */
+export const lookAtClicks = (id: string) =>
+  invoke<boolean>("look_at_clicks", { id });
+/** `save: false` only tries the edit out in the preview. */
+export const setEdit = (id: string, edit: Edit, save = true) =>
+  invoke<EditResult>("set_edit", { id, edit, save });
+export const previewFrame = (id: string, time: number) =>
+  invoke<ArrayBuffer>("preview_frame", { id, time });
+export const previewSound = (id: string) =>
+  invoke<string | null>("preview_sound", { id });
+export const waveform = (id: string) => invoke<number[]>("waveform", { id });
+export const suggestPace = (id: string) =>
+  invoke<Clip[]>("suggest_pace", { id });
+export const makeCaptions = (
+  id: string,
+  model: string,
+  language: string | null,
+  translate: boolean,
+) => invoke<Cue[]>("make_captions", { id, model, language, translate });
+export const findSecrets = (
+  id: string,
+  wanted: { keys: boolean; emails: boolean; cards: boolean },
+) => invoke<Overlay[]>("find_secrets", { id, wanted });
+/** Speak lines aloud into the project; gives a file and length for each. */
+export const speak = (id: string, lines: Pick<Line, "text" | "voice" | "speed" | "language">[]) =>
+  invoke<{ file: string; length: number }[]>("speak", { id, lines });
+/** Make a copy in another language; gives its ID. Without a voice only text is translated. */
+export const translateProject = (id: string, wish: { to: string; from: string | null; voice: string | null }) =>
+  invoke<string>("translate_project", { id, wish });
+/** The text on screen at a moment of the finished video. */
+export const readText = (id: string, edit: Edit, time: number) =>
+  invoke<string>("read_text", { id, edit, time });
+export const cancelTask = () => invoke<void>("cancel_task");
+/** Copy a file into the project; gives its name there. */
+export const addFile = (
+  id: string,
+  path: string,
+  kind: "background" | "picture" | "music",
+) => invoke<string>("add_file", { id, path, kind });
+export const listPresets = () => invoke<Record<string, Edit>>("list_presets");
+export const savePreset = (name: string, edit: Edit | null) =>
+  invoke<Record<string, Edit>>("save_preset", { name, edit });
+export const openEditor = (id: string) => invoke<void>("open_editor", { id });
 export const newRecording = () => invoke<void>("new_recording");
 
-export const sessionInfo = (sessionId: string) =>
-  invoke<SessionInfo>("session_info", { sessionId });
+export const exportVideo = (
+  id: string,
+  edit: Edit,
+  settings: ExportSettings,
+  folder: string,
+  name: string,
+) =>
+  invoke<{ path: string; bytes: number }>("export_video", {
+    id,
+    edit,
+    settings,
+    folder,
+    name,
+  });
+export const cancelExport = () => invoke<void>("cancel_export");
+export const savePicture = (
+  id: string,
+  edit: Edit,
+  time: number,
+  folder: string,
+) => invoke<string>("save_picture", { id, edit, time, folder });
+export const saveCaptions = (id: string, edit: Edit, folder: string) =>
+  invoke<string>("save_captions", { id, edit, folder });
+export const saveGuide = (id: string, edit: Edit, folder: string) =>
+  invoke<string>("save_guide", { id, edit, folder });
+export const saveScroll = (id: string, edit: Edit, folder: string) =>
+  invoke<string>("save_scroll", { id, edit, folder });
+export const saveDemo = (id: string, edit: Edit, folder: string) =>
+  invoke<string>("save_demo", { id, edit, folder });
+export const showInFolder = (path: string) =>
+  invoke<void>("show_in_folder", { path });
 
-/** Extract a poster frame; returns "" when one can't be produced. */
-export const makeThumbnail = (sessionId: string) =>
-  invoke<string>("make_thumbnail", { sessionId });
-
-/**
- * Read the take's recorded input trail and plan its auto-zoom segments.
- *
- * Returns an empty `zoomSegments` (and `hasCursorTrail: false`) for a take
- * recorded without input tracking — that is a normal outcome, not an error.
- */
-export const sessionAnalysis = (sessionId: string, options?: OverlayOptions) =>
-  invoke<SessionAnalysis>("session_analysis", { sessionId, options });
-
-// ---------- Export ----------
-
-export const exportRecording = (args: ExportArgs) =>
-  invoke<string>("export_recording", { ...args });
-
-/** Extract a still `data:` URL for the cursor sprite. */
-export const cursorAsset = () => invoke<string>("cursor_asset");
-
-/** Select the saved file in Finder. */
-export const revealInFinder = (path: string) =>
-  invoke<void>("reveal_in_finder", { path });
-
-/**
- * Turn an absolute path on disk into a URL the webview is allowed to load.
- * Requires `app.security.assetProtocol` in tauri.conf.json.
- */
-export const assetUrl = (path: string) => convertFileSrc(path);
-
-// ---------- Projects library ----------
-
-/** Open (or focus) the standalone projects window. */
 export const openProjectsWindow = () => invoke<void>("open_projects_window");
-
-/** Every session that has a video, newest first. */
+/** Make a project from a video or picture; gives its ID. */
+export const importProject = (path: string) =>
+  invoke<string>("import_project", { path });
 export const listProjects = () => invoke<ProjectInfo[]>("list_projects");
-
-/** Rename a session folder; resolves with the new name. */
-export const renameProject = (id: string, newName: string) =>
-  invoke<string>("rename_project", { id, newName });
-
-/** Permanently delete a session folder. */
+export const renameProject = (id: string, name: string) =>
+  invoke<void>("rename_project", { id, name });
 export const deleteProject = (id: string) =>
   invoke<void>("delete_project", { id });
 
-/** Open a project in the editor window (closes the projects window). */
-export const openProjectInEditor = (id: string) =>
-  invoke<void>("open_project_in_editor", { id });
+/** Turn a path inside the app's data folder into a URL the window may load. */
+export const assetUrl = (path: string) => convertFileSrc(path);
 
+/** Run `handler` for every event with this name while mounted. */
+export function useAppEvent<T>(name: string, handler: (payload: T) => void) {
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => {
+    const off = listen<T>(name, (event) => latest.current(event.payload));
+    return () => void off.then((stop) => stop());
+  }, [name]);
+}
+
+export const isMac = navigator.userAgent.includes("Mac");
+export const isLinux = navigator.userAgent.includes("Linux");

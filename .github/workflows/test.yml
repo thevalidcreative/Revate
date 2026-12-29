@@ -1,0 +1,153 @@
+# Builds and tests Revate on all systems, including a real screen recording and
+# starting the real app. When everything passes, a new version is released.
+name: Test
+
+on:
+    push:
+        branches: [main, "claude/**"]
+        # The documentation site is built and published on its own.
+        paths-ignore: ["website/**"]
+    pull_request:
+        paths-ignore: ["website/**"]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: test-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        name: ${{ matrix.name }}
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 90
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { name: Linux, os: ubuntu-24.04, bundles: deb }
+                    - { name: Windows, os: windows-latest, bundles: nsis }
+                    - { name: macOS, os: macos-latest, bundles: "app,dmg" }
+                    - { name: macOS Intel, os: macos-15-intel, bundles: "app,dmg" }
+        defaults:
+            run:
+                shell: bash
+        env:
+            CARGO_INCREMENTAL: "0"
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Install Linux packages
+              if: runner.os == 'Linux'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y \
+                    libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev \
+                    libgtk-3-dev libasound2-dev libpulse-dev cmake clang libclang-dev \
+                    ffmpeg xvfb openbox xdotool xterm pulseaudio pulseaudio-utils \
+                    imagemagick dbus-x11 libpipewire-0.3-dev \
+                    libayatana-appindicator3-dev \
+                    mutter pipewire wireplumber dbus-user-session python3-gi foot
+
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+                  cache: pnpm
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cargo/registry/index/
+                      ~/.cargo/registry/cache/
+                      src-tauri/target/
+                  key: test2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+                  restore-keys: test2-${{ runner.os }}-${{ runner.arch }}-
+
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm run ffmpeg
+            - name: Build the interface
+              run: pnpm build
+
+            - name: Test the version numbering
+              run: node --test scripts/version.test.mjs
+
+            - name: Compile the app and its tests
+              working-directory: src-tauri
+              run: |
+                  cargo build --locked --features tauri/custom-protocol
+                  cargo test --locked --no-run --features tauri/custom-protocol
+
+            - name: Use the bundled FFmpeg
+              if: runner.os != 'Linux'
+              run: echo "REVATE_FFMPEG_DIR=$(node -p 'require("path").resolve("src-tauri/target/debug")')" >> "$GITHUB_ENV"
+
+            - name: Unit tests
+              working-directory: src-tauri
+              run: cargo test --locked --lib --features tauri/custom-protocol
+
+            - name: Export tests
+              if: ${{ !cancelled() }}
+              working-directory: src-tauri
+              run: cargo test --locked --test export --features tauri/custom-protocol
+
+            - name: Record the real screen (Linux)
+              if: ${{ !cancelled() && runner.os == 'Linux' }}
+              run: scripts/test-linux-desktop.sh
+
+            - name: Record a Wayland screen (Linux)
+              if: ${{ !cancelled() && runner.os == 'Linux' }}
+              timeout-minutes: 5
+              run: |
+                  test="cargo test --locked --test recording_wayland --features tauri/custom-protocol -- --nocapture"
+                  scripts/test-wayland-desktop.sh $test
+                  POINTER=drawn scripts/test-wayland-desktop.sh $test
+
+            - name: Record the real screen
+              if: ${{ !cancelled() && runner.os != 'Linux' }}
+              working-directory: src-tauri
+              timeout-minutes: 5
+              env:
+                  REVATE_SCREEN_TEST: "1"
+              run: cargo test --locked --test recording_any --features tauri/custom-protocol -- --nocapture
+
+            - name: Start the real app
+              if: ${{ !cancelled() }}
+              timeout-minutes: 3
+              run: |
+                  if [ "$RUNNER_OS" = Linux ]; then
+                    scripts/test-linux-desktop.sh "$PWD/scripts/smoke-test-app.sh"
+                  else
+                    scripts/smoke-test-app.sh
+                  fi
+
+            - uses: actions/upload-artifact@v4
+              if: ${{ !cancelled() }}
+              with:
+                  name: screenshot-${{ runner.os }}-${{ runner.arch }}
+                  path: screenshot.png
+                  if-no-files-found: warn
+
+            - name: Build a test installer
+              if: ${{ !cancelled() }}
+              run: scripts/build-installers.sh --debug --bundles ${{ matrix.bundles }}
+
+            - uses: actions/upload-artifact@v4
+              if: ${{ !cancelled() }}
+              with:
+                  name: installer-${{ runner.os }}-${{ runner.arch }}
+                  path: |
+                      src-tauri/target/debug/bundle/deb/*.deb
+                      src-tauri/target/debug/bundle/nsis/*.exe
+                      src-tauri/target/debug/bundle/dmg/*.dmg
+                  if-no-files-found: error
+
+    release:
+        name: Release
+        needs: test
+        if: github.event_name == 'push'
+        permissions:
+            contents: write
+        uses: ./.github/workflows/build-app.yml
+        secrets: inherit

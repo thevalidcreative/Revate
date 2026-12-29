@@ -1,0 +1,62 @@
+---
+title: Architecture
+description: The parts Revate is made of, and how a frame travels from your screen to the exported file.
+---
+
+import Flow from "../../../components/Flow.astro";
+
+This article is for people who want to understand or change the code. You do not need it to use Revate.
+
+## The big picture
+
+Revate is a desktop app built with [Tauri](https://tauri.app). The interface is written in React and TypeScript and runs in the system's web view. Everything else is written in Rust. FFmpeg, running as a separate program, encodes and decodes the video.
+
+<Flow label="How a recording moves through the program" steps={[
+  { title: "Capture", text: "FFmpeg or PipeWire takes the screen. Rust takes the sound and the pointer." },
+  { title: "Project folder", text: "Video, sound and a list of events, side by side on disk." },
+  { title: "Edit", text: "One JSON file with every setting." },
+  { title: "Renderer", text: "Draws each frame, for the preview and for the export." },
+  { title: "FFmpeg", text: "Encodes the frames and mixes the sound." },
+]} />
+
+## How the screen is captured
+
+| System | Method |
+| --- | --- |
+| Windows | Desktop Duplication, or GDI when more than one display is involved |
+| macOS | AVFoundation |
+| Linux, X11 | x11grab |
+| Linux, Wayland | The desktop portal and PipeWire |
+
+The capture is written as high-quality H.264 that is quick to encode: hardware encoding on macOS, and the fastest x264 setting elsewhere. The final compression happens when you export.
+
+## Where things are in the code
+
+| Folder or file | Job |
+| --- | --- |
+| `src/` | The interface |
+| `src-tauri/src/capture`, `audio`, `input` | Recording the screen, sound and pointer |
+| `src-tauri/src/edit.rs` | The edit file |
+| `src-tauri/src/plan.rs`, `motion.rs`, `timeline.rs` | Zooms, movement and cuts |
+| `src-tauri/src/target.rs` | Finding the button, field or panel under a click |
+| `src-tauri/src/render`, `export.rs` | Drawing frames and writing files |
+| `src-tauri/src/scroll.rs` | Joining a scrolled page into one picture |
+| `src-tauri/src/ai` | Captions, voices, translation and reading text |
+
+## Models that run on your computer
+
+| Job | Model |
+| --- | --- |
+| Captions | Whisper |
+| English voices | Kokoro |
+| Voices in 31 languages | Supertonic |
+| Translation | OPUS-MT |
+| Reading text in pictures | ocrs |
+| Webcam background | MediaPipe selfie segmentation |
+
+They are downloaded from huggingface.co in a fixed version, and each file is compared with a known fingerprint before it is used. The [requirements](/start/requirements/#downloads-for-optional-features) list the sizes.
+
+## Next
+
+- [Build Revate from source](/reference/build-from-source/)
+- [Files and storage](/export/files/) describes the project folder.

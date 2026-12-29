@@ -18,20 +18,12 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Tauri 2.x core framework
-tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon", "linux-ksni"] }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-# Error handling
-thiserror = "1"
 anyhow = "1"
-
-# Signals. Used to ask FFmpeg to finalize a capture (SIGINT is FFmpeg's graceful
-# quit, and unlike `q` on stdin it cannot be lost). Already in the tree through
-# rdev/tokio — declaring it directly keeps the dependency honest.
-libc = "0.2"
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }
@@ -42,18 +34,56 @@ rdev = "0.1.0"
 
 # Audio
 # cpal: Cross-platform audio I/O
-cpal = "0.15"
+cpal = "0.17"
 # hound: WAV file reading/writing
 hound = "3.5"
-
-# FFmpeg integration
-# ffmpeg-sidecar: FFmpeg binary management
-ffmpeg-sidecar = "0.1.0"
 chrono = "0.4.45"
+dirs = "6"
+base64 = "0.22"
 tauri-plugin-dialog = "2.8.1"
+rayon = { version = "1.12.0", default-features = false }
+regex = "1.13"
+unicode-normalization = "0.1"
+whatlang = "0.18"
+resvg = { version = "0.51.0", default-features = false, features = ["raster-images", "system-fonts", "text"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-single-instance = "2.5"
+fast_image_resize = { version = "6.2.0", features = ["rayon"] }
+whisper-rs = "0.16"
+sha2 = "0.11.3"
+ureq = "3"
+ocrs = { version = "0.14", default-features = false, features = ["rten"] }
+rten = { version = "0.28", default-features = false, features = ["onnx_format", "rten_format", "contrib", "fft"] }
+rten-imageproc = "0.28"
+rten-tensor = "0.28"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-lite = "2"
+pipewire = "0.10"
+x11rb = { version = "0.13", features = ["xfixes"] }
+zbus = "6"
+
+# Linux asks the window manager itself.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+x-win = { version = "5.8.1", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 strip = true
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The renderer is unusably slow without optimisation, even in development.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3

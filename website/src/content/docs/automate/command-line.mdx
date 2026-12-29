@@ -1,0 +1,107 @@
+---
+title: Command line
+description: List, export, translate and import recordings from a terminal or a script.
+---
+
+
+Revate can work without opening a window. This is useful for scripts and for desktop shortcuts.
+
+## Find the command
+
+| System | Command |
+| --- | --- |
+| Linux, `.deb` | `revate` |
+| Linux, AppImage | The path to the AppImage file |
+| macOS | `/Applications/Revate.app/Contents/MacOS/revate` |
+| Windows | `revate.exe`, in the folder where Revate is installed. For the `.exe` installer that is `%LOCALAPPDATA%\Revate` |
+
+The examples below use `revate`. To see the built-in help:
+
+```bash
+revate help
+```
+
+## Which recording?
+
+Commands that take a `<recording>` accept an ID from `revate list`, the word `latest`, or the path of a project folder.
+
+```bash
+revate list
+```
+
+It prints your recordings as JSON, newest first.
+
+## Export
+
+```bash
+revate export latest --output demo.mp4
+```
+
+| Option | Values | Without it |
+| --- | --- | --- |
+| `--output` | A file name | The project's name, in the current folder |
+| `--format` | `mp4`, `gif`, `webm`, `mov` | Taken from `--output`, otherwise `mp4` |
+| `--size` | Pixels of the shorter side, 64 to 4320, or `source` | 1080, or 540 for GIF |
+| `--fps` | 1 to 120 | 60, or 15 for GIF |
+| `--quality` | `small`, `balanced`, `best` | `balanced` |
+| `--aspect` | `16:9`, `9:16`, `1:1`, `4:5`, `4:3`, `21:9` | The project's own shape |
+
+The export uses the edit you made in the app. `--aspect` also follows the cursor. For example, a vertical video for phones:
+
+```bash
+revate export latest --aspect 9:16 --output phone.mp4
+```
+
+Or a small GIF for a pull request:
+
+```bash
+revate export latest --format gif --size 480 --output change.gif
+```
+
+## Guides and demos
+
+```bash
+revate guide latest --output my-guide
+```
+
+```bash
+revate demo latest --output my-demo
+```
+
+Both create a new folder. [What is inside](/export/guides-and-demos/)
+
+## Translate
+
+```bash
+revate translate latest --to es --voice woman1
+```
+
+| Option | Values | Without it |
+| --- | --- | --- |
+| `--to` | `en`, `es`, `fr`, `de`, `pt`, `it`, `nl`, `sv`, `da`, `cs`, `ro`, `ru`, `id` | Needed |
+| `--from` | A language code | Found out from the text |
+| `--voice` | `woman1` to `woman5`, `man1` to `man5`, `none` | `woman1` |
+
+`none` keeps the sound and translates only what is written.
+
+## Import
+
+```bash
+revate import talk.mp4
+```
+
+## Control the open app
+
+These work while Revate is open, so a desktop shortcut can run them:
+
+```bash
+revate record
+```
+
+`revate record` starts a recording, or stops it and opens the editor. `revate screenshot`, `revate pause`, `revate mark` and `revate draw` do what their names say.
+
+## Good to know
+
+- Existing files are never replaced. Choose another name or delete the old file first.
+- Close a recording in the app before a script changes it.
+- Set the environment variable `REVATE_FFMPEG_DIR` to a folder to use the FFmpeg in it.

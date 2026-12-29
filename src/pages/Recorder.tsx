@@ -1,542 +1,459 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
-  ChevronRight,
+  AppWindow,
+  Camera,
   Circle,
   Crop,
   FolderOpen,
+  Image as ImageIcon,
   Mic,
   Monitor,
-  Square,
+  ScrollText,
+  TriangleAlert,
   Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { Choice, selectClass } from "@/components/editor/controls";
 import { AppShell } from "@/components/Layout/AppShell";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Toaster } from "@/components/ui/sonner";
-import { cn } from "@/lib/utils";
 import {
-  getSelectedDisplay,
-  listAudioInputs,
-  listDisplayRects,
-  listSystemAudioDevices,
-  openDisplayPicker,
-  openEditor,
+  listCameras,
+  listDisplays,
+  listMicrophones,
+  listSystemAudio,
+  listWindows,
+  openPicker,
   openProjectsWindow,
+  rememberChoice,
   startRecording,
+  takePicture,
+  togglePrompter,
+  shareScreen,
   stopRecording,
+  stopSharing,
+  systemCheck,
+  useAppEvent,
 } from "@/lib/tauri";
-import { DISPLAY_CHOSEN_EVENT } from "@/types/events";
-import type { AudioDevice, DisplayRect, RegionRect } from "@/types/events";
+import { useNotice } from "@/hooks/useNotice";
+import { useSettings } from "@/hooks/useSettings";
+import { showKeys } from "@/lib/keys";
+import { cn } from "@/lib/utils";
+import type { Device, DisplayRect, Rect, SystemCheck, WindowInfo } from "@/types/app";
 
-/** Fixed-size region presets. Regions are anchored to the display's top-left. */
-const REGION_PRESETS = [
-  { id: "1080p", label: "1080p", width: 1920, height: 1080 },
-  { id: "1440p", label: "1440p", width: 2560, height: 1440 },
-  { id: "720p", label: "720p", width: 1280, height: 720 },
-] as const;
+type Source = "display" | "window" | "area";
 
-type RegionMode = "full" | (typeof REGION_PRESETS)[number]["id"] | "custom";
+interface Choices {
+  source: Source;
+  display: number;
+  area: Rect | null;
+  mic: string;
+  systemAudio: string;
+  camera: string;
+  fps: number;
+  countdown: number;
+}
 
-const REGION_OPTIONS: { value: RegionMode; label: string }[] = [
-  { value: "full", label: "Full screen" },
-  ...REGION_PRESETS.map((preset) => ({
-    value: preset.id as RegionMode,
-    label: preset.label,
-  })),
-  { value: "custom", label: "Custom" },
-];
+const CHOICES_KEY = "revate.recorder";
+const DEFAULTS: Choices = { source: "display", display: 0, area: null, mic: "", systemAudio: "", camera: "", fps: 60, countdown: 3 };
 
-const FPS = 30;
+function savedChoices(): Choices {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(CHOICES_KEY) ?? "{}") };
+  } catch {
+    return DEFAULTS;
+  }
+}
 
 export default function Recorder() {
-  // ---------- Displays ----------
+  const [check, setCheck] = useState<SystemCheck | null>(null);
   const [displays, setDisplays] = useState<DisplayRect[]>([]);
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [windows, setWindows] = useState<WindowInfo[]>([]);
+  const [mics, setMics] = useState<Device[]>([]);
+  const [systemAudio, setSystemAudio] = useState<Device[]>([]);
+  const [cameras, setCameras] = useState<Device[]>([]);
 
-  // ---------- Audio ----------
-  const [mics, setMics] = useState<AudioDevice[]>([]);
-  const [selectedMic, setSelectedMic] = useState("");
-  const [micEnabled, setMicEnabled] = useState(false);
-  const [systemDevices, setSystemDevices] = useState<AudioDevice[]>([]);
-  const [selectedSystem, setSelectedSystem] = useState("");
-  const [systemEnabled, setSystemEnabled] = useState(false);
-
-  // ---------- Region ----------
-  const [regionMode, setRegionMode] = useState<RegionMode>("full");
-  const [customWidth, setCustomWidth] = useState(1920);
-  const [customHeight, setCustomHeight] = useState(1080);
-
-  // ---------- Recording ----------
+  const [windowId, setWindowId] = useState<number | null>(null);
+  const [choices, setChoices] = useState(savedChoices);
+  const { display, area } = choices;
+  const [counting, setCounting] = useState<number | null>(null);
+  const [starting, setStarting] = useState(false);
   const [recording, setRecording] = useState(false);
-  // True from the moment Stop is clicked until the take has been finalized and
-  // the editor window is up. Stopping is not instant (FFmpeg has to close the
-  // file and the audio has to be muxed), and the button stays mounted
-  // throughout — without this guard a second click lands while the first stop is
-  // still in flight.
-  const [stopping, setStopping] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const startedAt = useRef<number | null>(null);
 
-  // ---------- Load devices on mount (Rust may not be reachable in a plain
-  // browser preview, so every call is guarded) ----------
-  useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const [rects, selected] = await Promise.all([
-          listDisplayRects(),
-          getSelectedDisplay(),
-        ]);
-        if (cancelled) return;
-        setDisplays(rects);
-        setSelectedIndex(selected ?? rects[0]?.index ?? 0);
-      } catch (error) {
-        console.error("list_display_rects failed", error);
-      }
-
-      try {
-        const [inputs, system] = await Promise.all([
-          listAudioInputs(),
-          listSystemAudioDevices(),
-        ]);
-        if (cancelled) return;
-        setMics(inputs);
-        setSelectedMic((prev) => prev || inputs[0]?.id || "");
-        setSystemDevices(system);
-        setSelectedSystem((prev) => prev || system[0]?.id || "");
-      } catch (error) {
-        console.error("audio device enumeration failed", error);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(() => {
+    // Each list fails on its own: no microphone must not hide the displays.
+    const fill = <T,>(request: Promise<T>, set: (value: T) => void) =>
+      void request.then(set).catch(console.error);
+    fill(systemCheck(), setCheck);
+    fill(listDisplays(), setDisplays);
+    fill(listWindows(), setWindows);
+    fill(listMicrophones(), setMics);
+    fill(listSystemAudio(), setSystemAudio);
+    fill(listCameras(), setCameras);
   }, []);
-
-  // ---------- The picker reports its choice back through an event ----------
   useEffect(() => {
-    const unlisten = listen<DisplayRect>(DISPLAY_CHOSEN_EVENT, (event) => {
-      const chosen = event.payload;
-      setDisplays((prev) =>
-        prev.map((display) =>
-          display.index === chosen.index ? chosen : display,
-        ),
-      );
-      setSelectedIndex(chosen.index);
-      toast.success(`Recording ${chosen.name}`);
-    });
-    return () => {
-      void unlisten.then((off) => off());
-    };
-  }, []);
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
 
-  // ---------- Recording timer ----------
+  const choose = (update: Partial<Choices>) => {
+    const next = { ...choices, ...update };
+    setChoices(next);
+    localStorage.setItem(CHOICES_KEY, JSON.stringify(next));
+  };
+
+  useAppEvent<{ index: number; area: Rect | null }>("display-chosen", (picked) => {
+    choose({ display: picked.index, area: picked.area, source: picked.area ? "area" : "display" });
+  });
+  useNotice();
+  useAppEvent<string>("recording-changed", (phase) => {
+    setRecording(phase === "recording" || phase === "paused");
+    if (phase === "idle") setStarting(false);
+    // Started from the tray in the meantime.
+    else setCounting(null);
+  });
+
+  const available = (devices: Device[], id: string) =>
+    devices.some((device) => device.id === id) ? id : null;
+
+  const wayland = check?.wayland ?? false;
+  // Wayland leaves choosing a part to the editor.
+  const source = wayland && choices.source === "area" ? "display" : choices.source;
+  const chosen = displays.find((d) => d.index === display) ?? displays[0];
+  // The desktop asks what to record first, so the countdown leads straight to it.
+  const countDown = async () => {
+    if (wayland) {
+      setStarting(true);
+      try {
+        await shareScreen(source === "window");
+      } catch (error) {
+        toast.error(String(error));
+        return;
+      } finally {
+        setStarting(false);
+      }
+    }
+    setCounting(choices.countdown);
+  };
+  const cancelCountdown = () => {
+    setCounting(null);
+    if (wayland) void stopSharing().catch(console.error);
+  };
+
+  const options = () => ({
+    displayIndex: chosen?.index ?? 0,
+    area: source === "area" ? area : null,
+    windowId: source === "window" ? windowId : null,
+    window: source === "window",
+    mic: available(mics, choices.mic),
+    systemAudio: available(systemAudio, choices.systemAudio),
+    camera: available(cameras, choices.camera),
+    fps: choices.fps,
+  });
+  const begin = async () => {
+    setStarting(true);
+    try {
+      await startRecording(options());
+    } catch (error) {
+      toast.error(String(error), { duration: 12000 });
+      setStarting(false);
+    }
+  };
+
+  const photograph = async () => {
+    setStarting(true);
+    try {
+      if (wayland) await shareScreen(source === "window");
+      await takePicture(options());
+    } catch (error) {
+      toast.error(String(error), { duration: 12000 });
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  // Count down, then start. The ref keeps the timer on the newest choices.
+  const beginRef = useRef(begin);
+  beginRef.current = begin;
   useEffect(() => {
-    if (!recording) return;
-    const id = window.setInterval(() => {
-      const from = startedAt.current;
-      if (from !== null) setElapsed((Date.now() - from) / 1000);
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [recording]);
+    if (counting === null) return;
+    if (counting === 0) {
+      setCounting(null);
+      void beginRef.current();
+      return;
+    }
+    const timer = window.setTimeout(() => setCounting(counting - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [counting]);
 
-  // ---------- Derived ----------
-  const activeDisplay = useMemo(
-    () => displays.find((display) => display.index === selectedIndex) ?? null,
-    [displays, selectedIndex],
+  const blocked = check && !check.ffmpeg;
+  const ready =
+    !blocked &&
+    (wayland ||
+      (displays.length > 0 &&
+        (source !== "window" || windows.some((w) => w.id === windowId)) &&
+        (source !== "area" || area !== null)));
+
+  // The tray and shortcuts start with the same choices. They leave out devices
+  // that are not connected themselves, so the saved ones are passed on as they are.
+  const choice = JSON.stringify(
+    ready
+      ? {
+          ...options(),
+          mic: choices.mic || null,
+          systemAudio: choices.systemAudio || null,
+          camera: choices.camera || null,
+        }
+      : null,
   );
-
-  const region: RegionRect | null = useMemo(() => {
-    if (regionMode === "full") return null;
-    if (regionMode === "custom") {
-      return {
-        x: 0,
-        y: 0,
-        width: Math.max(1, Math.round(customWidth) || 1),
-        height: Math.max(1, Math.round(customHeight) || 1),
-      };
-    }
-    const preset = REGION_PRESETS.find((item) => item.id === regionMode);
-    return preset
-      ? { x: 0, y: 0, width: preset.width, height: preset.height }
-      : null;
-  }, [regionMode, customWidth, customHeight]);
-
-  // ---------- Actions ----------
-  const pickDisplay = useCallback(async () => {
-    try {
-      await openDisplayPicker();
-    } catch (error) {
-      toast.error(String(error));
-    }
-  }, []);
-
-  const start = useCallback(async () => {
-    if (stopping) return;
-    startedAt.current = Date.now();
-    try {
-      await startRecording({
-        displayIndex: selectedIndex,
-        mic: micEnabled ? selectedMic || null : null,
-        systemAudio: systemEnabled ? selectedSystem || null : null,
-        region,
-        fps: FPS,
-        captureCursor: true,
-      });
-      setRecording(true);
-      setElapsed(0);
-      toast.success("Recording started");
-    } catch (error) {
-      startedAt.current = null;
-      toast.error(String(error));
-    }
-  }, [
-    micEnabled,
-    region,
-    selectedIndex,
-    selectedMic,
-    selectedSystem,
-    stopping,
-    systemEnabled,
-  ]);
-
-  const stop = useCallback(async () => {
-    // A second click while the first stop is still finalizing would be answered
-    // with "not recording", because the session slot is already taken. The Rust
-    // side coalesces duplicate stops and returns the same answer; this guard just
-    // stops the UI from ever needing that.
-    if (stopping) return;
-    setStopping(true);
-    try {
-      const result = await stopRecording();
-      // Hand the take to a dedicated editor window. That closes this window,
-      // so there is no post-stop state left to render here.
-      await openEditor(result.id);
-    } catch (error) {
-      toast.error(String(error));
-      setStopping(false);
-      setRecording(false);
-      setElapsed(0);
-      startedAt.current = null;
-    }
-  }, [stopping]);
+  const loaded = check !== null && (wayland || displays.length > 0);
+  useEffect(() => {
+    if (loaded) void rememberChoice(JSON.parse(choice)).catch(console.error);
+  }, [loaded, choice]);
+  const { page } = useSettings();
+  const stopKeys = page?.shortcutsWork && !page.taken.includes("record") && page.settings.shortcuts.record;
 
   return (
     <AppShell
       toolbar={
+        <>
         <Button
           variant="ghost"
           size="sm"
-          disabled={recording}
-          onClick={() =>
-            void openProjectsWindow().catch((error) => toast.error(String(error)))
-          }
-          className="h-7 gap-1.5 rounded-md px-2 text-[12px] font-medium"
+          title="Read a script while you record"
+          onClick={() => void togglePrompter().catch((e) => toast.error(String(e)))}
         >
-          <FolderOpen className="size-3.5" />
-          Projects
+          <ScrollText /> Teleprompter
         </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => void openProjectsWindow().catch((e) => toast.error(String(e)))}
+        >
+          <FolderOpen /> Projects
+        </Button>
+        </>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex-1 overflow-auto px-6 py-6">
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-            {/* Preview ------------------------------------------------ */}
-            <Card className="gap-0 overflow-hidden border-border py-0 ring-1 ring-border">
-              <div className="relative grid aspect-video place-items-center bg-linear-to-br from-zinc-900 via-zinc-950 to-black">
-                <div className="text-center">
-                  <Monitor className="mx-auto size-9 text-muted-foreground/40" />
-                  <p className="mt-2 text-[12px] text-muted-foreground">
-                    {activeDisplay
-                      ? `${activeDisplay.name} · ${activeDisplay.width}×${activeDisplay.height}`
-                      : "Select a display…"}
-                  </p>
-                </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+          {blocked && (
+            <p role="alert" className="flex gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[12px]">
+              <TriangleAlert className="size-4 shrink-0 text-amber-400" />
+              FFmpeg is missing. Install it, then restart Revate.
+            </p>
+          )}
 
-                {/* Region indicator, proportional to the display */}
-                {activeDisplay && region && (
-                  <div
-                    className="absolute top-3 left-3 rounded-sm border border-dashed border-[#8B5CF6]/80 bg-[#8B5CF6]/10"
-                    style={{
-                      width: `${Math.min(100, (region.width / activeDisplay.width) * 100)}%`,
-                      height: `${Math.min(100, (region.height / activeDisplay.height) * 100)}%`,
-                    }}
-                  />
-                )}
-
-                {recording && (
-                  <div className="absolute top-3 right-3 flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/15 px-2.5 py-1 backdrop-blur-sm">
-                    <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
-                    <span className="text-[11px] font-medium tabular-nums text-red-400">
-                      {formatTime(elapsed)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </Card>
-
-            {/* Settings rows ------------------------------------------ */}
-            <Card className="border-border py-0 ring-1 ring-border">
-              {/* Display */}
-              <Row
-                icon={<Monitor className="size-4" />}
-                label="Display"
-                hint={
-                  activeDisplay
-                    ? `${activeDisplay.width}×${activeDisplay.height}`
-                    : undefined
-                }
-              >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={pickDisplay}
-                  className="w-56 justify-between"
-                >
-                  <span className="truncate">
-                    {activeDisplay ? activeDisplay.name : "Choose display"}
-                  </span>
-                  <ChevronRight className="size-3.5 shrink-0 opacity-60" />
-                </Button>
-              </Row>
-
-              <Separator />
-
-              {/* Microphone */}
-              <Row
-                icon={<Mic className="size-4" />}
-                label="Microphone"
-                toggle={
-                  <Switch checked={micEnabled} onCheckedChange={setMicEnabled} />
-                }
-              >
-                <Select
-                  value={selectedMic}
-                  onValueChange={(value) => setSelectedMic(value ?? "")}
-                  disabled={!micEnabled || mics.length === 0}
-                >
-                  <SelectTrigger className="h-8 w-56" size="sm">
-                    <SelectValue placeholder="No input devices" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {mics.map((mic) => (
-                      <SelectItem key={mic.id} value={mic.id}>
-                        {mic.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Row>
-
-              <Separator />
-
-
-              {/* System audio */}
-              <Row
-                icon={<Volume2 className="size-4" />}
-                label="System audio"
-                hint="macOS needs BlackHole · brew install --cask blackhole-2ch"
-                toggle={
-                  <Switch
-                    checked={systemEnabled}
-                    onCheckedChange={setSystemEnabled}
-                  />
-                }
-              >
-                <Select
-                  value={selectedSystem}
-                  onValueChange={(value) => setSelectedSystem(value ?? "")}
-                  disabled={!systemEnabled || systemDevices.length === 0}
-                >
-                  <SelectTrigger className="h-8 w-56" size="sm">
-                    <SelectValue placeholder="BlackHole not installed" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {systemDevices.map((device) => (
-                      <SelectItem key={device.id} value={device.id}>
-                        {device.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Row>
-
-              <Separator />
-
-              {/* Region */}
-              <Row icon={<Crop className="size-4" />} label="Region">
-                <div className="flex items-center gap-2">
-                  <SegmentGroup
-                    value={regionMode}
-                    options={REGION_OPTIONS}
-                    onChange={setRegionMode}
-                  />
-                  {regionMode === "custom" && (
-                    <div className="flex items-center gap-1.5">
-                      <NumberField
-                        value={customWidth}
-                        onChange={setCustomWidth}
-                        aria-label="Custom width"
-                      />
-                      <span className="text-muted-foreground">×</span>
-                      <NumberField
-                        value={customHeight}
-                        onChange={setCustomHeight}
-                        aria-label="Custom height"
-                      />
-                    </div>
+          <section>
+            <h1 className="mb-2.5 text-[13px] font-semibold">What to record</h1>
+            <div className={cn("grid gap-2.5", wayland ? "grid-cols-2" : "grid-cols-3")} role="radiogroup" aria-label="What to record">
+              {(
+                [
+                  ["display", "Whole screen", Monitor],
+                  ["window", "Window", AppWindow],
+                  ["area", "Part of the screen", Crop],
+                ] as const
+              ).filter(([id]) => !wayland || id !== "area").map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={source === id}
+                  onClick={() => {
+                    choose({ source: id });
+                    if (id === "area") openPicker().catch((e) => toast.error(String(e)));
+                  }}
+                  className={cn(
+                    "flex h-24 flex-col items-center justify-center gap-2.5 rounded-xl border text-[12px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    source === id
+                      ? "border-[#8B5CF6] bg-[#8B5CF6]/10"
+                      : "border-border text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
                   )}
-                </div>
-              </Row>
-            </Card>
-          </div>
-        </div>
+                >
+                  <Icon className="size-5" />
+                  {label}
+                </button>
+              ))}
+            </div>
 
-        {/* Record button ---------------------------------------------- */}
-        <footer className="shrink-0 border-t border-border/80 bg-background/80 px-6 py-3.5 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-2xl justify-center">
-            <Button
-              onClick={recording ? stop : start}
-              // Disabled while a stop is finalizing: the button stays visible and
-              // live-looking through that window, and a click landing there is
-              // what produced "not recording".
-              disabled={stopping}
-              size="lg"
-              className={cn(
-                "h-11 gap-2 rounded-full px-7 text-[13px] font-semibold shadow-lg",
-                recording
-                  ? "bg-red-500/15 text-red-400 shadow-red-500/10 hover:bg-red-500/25"
-                  : "bg-[#8B5CF6] text-white shadow-[#8B5CF6]/25 hover:bg-[#7C3AED]",
-              )}
-            >
-              {recording ? (
+            {wayland && (
+              <p className="mt-2.5 text-[12px] text-muted-foreground">
+                Your desktop asks which {source === "window" ? "window" : "screen"} when you start.
+                {source === "display" && " To keep only a part of it, crop the video in the editor."}
+              </p>
+            )}
+            {!wayland && <div className="mt-2.5 text-[12px]">
+              {source === "display" &&
+                (displays.length > 1 ? (
+                  <select
+                    aria-label="Screen"
+                    className={selectClass}
+                    value={chosen?.index}
+                    onChange={(event) => choose({ display: Number(event.target.value) })}
+                  >
+                    {displays.map((d) => (
+                      <option key={d.index} value={d.index}>
+                        {d.name} ({d.width} × {d.height})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  chosen && (
+                    <p className="text-muted-foreground">
+                      {chosen.width} × {chosen.height}
+                    </p>
+                  )
+                ))}
+              {source === "window" && (
                 <>
-                  <Square className="size-3.5 fill-current" />
-                  {stopping ? "Finishing…" : `Stop · ${formatTime(elapsed)}`}
-                </>
-              ) : (
-                <>
-                  <Circle className="size-3.5 fill-current" />
-                  Start recording
+                  <select
+                    aria-label="Window"
+                    className={selectClass}
+                    value={windowId ?? ""}
+                    onChange={(event) => setWindowId(Number(event.target.value))}
+                  >
+                    <option value="" disabled>
+                      {windows.length ? "Choose a window" : "No windows found"}
+                    </option>
+                    {windows.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.app}: {w.title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1.5 text-muted-foreground">
+                    Records the place where the window is now, so keep it still and in front.
+                  </p>
                 </>
               )}
-            </Button>
-          </div>
-        </footer>
+              {source === "area" && (
+                <div className="flex items-center justify-between text-muted-foreground">
+                  {area ? `${area.width} × ${area.height}` : "Drag on the screen to choose"}
+                  <Button variant="outline" size="xs" onClick={() => openPicker().catch((e) => toast.error(String(e)))}>
+                    Choose again
+                  </Button>
+                </div>
+              )}
+            </div>}
+          </section>
+
+          <section className="flex flex-col gap-2.5">
+            <h2 className="text-[13px] font-semibold">Sound and webcam</h2>
+            <DeviceRow icon={<Mic />} label="Microphone" devices={mics} value={choices.mic} onChange={(mic) => choose({ mic })} />
+            <DeviceRow icon={<Volume2 />} label="Computer audio" devices={systemAudio} value={choices.systemAudio} onChange={(systemAudio) => choose({ systemAudio })} />
+            <DeviceRow icon={<Camera />} label="Webcam" devices={cameras} value={choices.camera} onChange={(camera) => choose({ camera })} />
+          </section>
+
+          <section className="grid grid-cols-2 gap-4">
+            <Choice
+              label="Frames per second"
+              value={choices.fps}
+              options={[30, 60].map((value) => ({ value, label: value }))}
+              onChange={(fps) => choose({ fps })}
+            />
+            <Choice
+              label="Countdown"
+              value={choices.countdown}
+              options={[0, 3, 5, 10].map((value) => ({ value, label: value ? `${value}s` : "Off" }))}
+              onChange={(countdown) => choose({ countdown })}
+            />
+          </section>
+        </div>
       </div>
 
+      <footer className="flex shrink-0 flex-col items-center gap-2 border-t border-border py-4">
+        {/* Normally the floating bar stops a recording; this is the way out if
+            that bar could not open. */}
+        <div className="flex items-center gap-2.5">
+        <Button
+          size="lg"
+          disabled={!recording && (!ready || starting || counting !== null)}
+          onClick={() =>
+            recording
+              ? void stopRecording().catch((e) => toast.error(String(e)))
+              : void countDown()
+          }
+          className="h-11 rounded-full bg-[#7C3AED] px-7 text-white hover:bg-[#6D28D9]"
+        >
+          <Circle className="size-3.5 fill-current" />
+          {recording ? "Stop recording" : starting ? "Starting…" : "Start recording"}
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-lg"
+          className="size-11 rounded-full"
+          title="Take a screenshot"
+          aria-label="Take a screenshot"
+          disabled={recording || !ready || starting || counting !== null}
+          onClick={() => void photograph()}
+        >
+          <ImageIcon />
+        </Button>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          {wayland
+            ? "Stop from the recording bar or your desktop’s screen sharing menu"
+            : stopKeys
+              ? `Start or stop from any app with ${showKeys(stopKeys)}`
+              : "Stop from the recording bar"}
+        </p>
+      </footer>
+
+      {counting !== null && counting > 0 && (
+        <button
+          type="button"
+          autoFocus
+          className="fixed inset-0 z-40 grid place-items-center bg-black/80 outline-none"
+          onClick={cancelCountdown}
+          onKeyDown={(event) => event.key === "Escape" && cancelCountdown()}
+        >
+          <span className="text-center">
+            <span role="timer" className="block text-[120px] leading-none font-semibold tabular-nums">
+              {counting}
+            </span>
+            <span className="mt-4 block text-[13px] text-muted-foreground">Click to cancel</span>
+          </span>
+        </button>
+      )}
       <Toaster />
     </AppShell>
   );
 }
 
-
-// ---------- Presentational helpers ----------
-
-/** A compact settings row: icon, label/hint, optional toggle, then controls. */
-function Row({
+function DeviceRow({
   icon,
   label,
-  hint,
-  toggle,
-  children,
+  devices,
+  value,
+  onChange,
 }: {
   icon: ReactNode;
   label: string;
-  hint?: string;
-  toggle?: ReactNode;
-  children?: ReactNode;
+  devices: Device[];
+  value: string;
+  onChange: (id: string) => void;
 }) {
+  const known = devices.some((device) => device.id === value);
   return (
-    <div className="flex items-center gap-3.5 px-3.5 py-3">
-      <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <Label className="text-[13px] font-medium">{label}</Label>
-        {hint && (
-          <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
-        )}
-      </div>
-      {toggle && <div className="mr-0.5">{toggle}</div>}
-      {children}
-    </div>
+    <label className="flex items-center gap-3 text-[12px] [&_svg]:size-4 [&_svg]:text-muted-foreground">
+      {icon}
+      <span className="w-28 shrink-0">{label}</span>
+      <select
+        className={selectClass}
+        value={known ? value : ""}
+        disabled={devices.length === 0}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{devices.length ? "Off" : "None found"}</option>
+        {devices.map((device) => (
+          <option key={device.id} value={device.id}>
+            {device.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
-
-/** Small pill-style radio group used for the region presets. */
-function SegmentGroup<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="inline-flex items-center gap-0.5 rounded-lg bg-secondary/60 p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors",
-            value === option.value
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Numeric input for the custom region width/height. */
-function NumberField({
-  value,
-  onChange,
-  ...props
-}: {
-  value: number;
-  onChange: (value: number) => void;
-} & Omit<ComponentProps<"input">, "value" | "onChange">) {
-  return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={1}
-      value={Number.isFinite(value) ? value : ""}
-      onChange={(event) => onChange(Number(event.target.value))}
-      className="h-8 w-[4.5rem] rounded-lg border border-input bg-transparent px-2 text-[12px] tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-      {...props}
-    />
-  );
-}
-
-function formatTime(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  const tenths = Math.floor((seconds % 1) * 10);
-  return `${minutes}:${String(secs).padStart(2, "0")}.${tenths}`;
-}
-

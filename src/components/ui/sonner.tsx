@@ -15,7 +15,7 @@ import { Check, Info, Loader2, TriangleAlert, X } from "lucide-react"
  * 16px, font-size to 13px and gap to 6px.
  *
  * With the defaults gone we own the whole card: 300px wide, 12px text,
- * 10x12px padding, 14px icon, 8px gap, single-line messages, and a
+ * 10x12px padding, 14px icon, 8px gap, messages in full, and a
  * violet-tinted `#8B5CF6` border on hover.
  *
  * Only Sonner's structural rules remain (stacking, lift, enter/exit transforms)
@@ -61,8 +61,8 @@ const Toaster = ({ ...props }: ToasterProps) => (
           "group flex w-[300px] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-card-foreground shadow-lg transition-colors hover:border-[#8B5CF6]/50",
         icon: "flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5",
         content: "min-w-0 flex-1",
-        title: "truncate text-[12px] leading-snug font-medium",
-        description: "truncate text-[11px] text-muted-foreground",
+        title: "text-[12px] leading-snug font-medium",
+        description: "text-[11px] text-muted-foreground",
       },
     }}
     {...props}

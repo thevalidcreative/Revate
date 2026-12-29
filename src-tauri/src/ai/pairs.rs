@@ -1,0 +1,161 @@
+//! Where the translation models come from: OPUS-MT by the Language Technology
+//! Research Group at the University of Helsinki, converted by Xenova.
+
+use super::Model;
+
+/// Translates one way between English and another language, or a few.
+pub struct Pair {
+    pub name: &'static str,
+    pub reader: Model,
+    pub writer: Model,
+    pub words: Model,
+}
+
+macro_rules! pair {
+    ($name:literal $commit:literal $($part:ident $bytes:literal $sha256:literal)+) => {
+        Pair { name: $name, $($part: pair!(@ $part $name $commit $bytes $sha256)),+ }
+    };
+    (@ reader $($rest:literal)+) => { pair!(= "encoder.onnx" "onnx/encoder_model_quantized.onnx" $($rest)+) };
+    (@ writer $($rest:literal)+) => { pair!(= "decoder.onnx" "onnx/decoder_model_merged_quantized.onnx" $($rest)+) };
+    (@ words $($rest:literal)+) => { pair!(= "words.json" "tokenizer.json" $($rest)+) };
+    (= $file:literal $path:literal $name:literal $commit:literal $bytes:literal $sha256:literal) => {
+        Model {
+            file: concat!("translate-", $name, "-", $file),
+            url: concat!("https://huggingface.co/Xenova/opus-mt-", $name, "/resolve/", $commit, "/", $path),
+            bytes: $bytes,
+            sha256: $sha256,
+        }
+    };
+}
+
+#[rustfmt::skip]
+pub const PAIRS: [Pair; 32] = [
+    pair!("en-es" "4b002a4c7edd54a7ced58877258b87f7efd3f892"
+        reader 52899742 "03434edd1147e6c49e22066e9dc5888235e99cc35a6711d1c4ea5b06455d5da9"
+        writer 60212804 "58ee5ddd6e22d1693d8722b90c1486afb93700a4376cf28fd74175052ad530ae"
+        words 6262682 "285eb29e7155ee48851a77960797813f86a125f70d2c1a124f613f1fbd2b19c3"),
+    pair!("en-fr" "28726206f80896b90035bd99cccd5cc1e151f916"
+        reader 50090398 "0a81bdba62f53223740a8c6c6f58e716eba8ea1f92dfa569caf27ed5e3b6a0f7"
+        writer 57381512 "333b244bce16023df04541c8cf9fd60aec9b0569da393c4b831d561897b0bda8"
+        words 5637839 "8391785c1a2139e7af4678571ccd8dc654ecbb72e4be186940f65d7c604f0246"),
+    pair!("en-de" "1ca130c44c4c5441ef16d48aae521a424ab644f7"
+        reader 49366942 "15834b45fabd2dfb8c6c029b3ca3e7289aeefd90ece798ce42bcf548d1bd3b8d"
+        writer 56652404 "8b46a825964cdd182fe47cc780f0fb87d357eae1f47cf20aa63c1c09be5b510c"
+        words 5498450 "8e0fcf45621ea87fa680c7f9969c37a7f819c1f4c7658a2e6e0879b866a14b17"),
+    pair!("en-it" "075406e3c8c2c30634d4a1bd8f00c21d9e162011"
+        reader 60597150 "b51c5110c7ba356ef01ee400d427afe162e657de1d7a2e9a40deedd811b49e6f"
+        writer 67970348 "f9db146ed7665ea7d437dc4df564e3af5df923366de4d52aaf2c4b4e3e4ae4f1"
+        words 7904597 "fb93411d5198eb85753bbd68e9ac24ccb42071003214851b2f37c81f2ea50416"),
+    pair!("en-nl" "c3a0541231a7329b4492809fc2bd7ab7d2ceb0bc"
+        reader 53937565 "0febb990f8ca8ed9fd3e0017dfcb55ec5293999f20ead81d2bb4370e9e3120ff"
+        writer 61258735 "5f8034fddc4cdcb6fa6c3b64a06e1cd9b1955c0c6dcd13e0e47610ab99ac4a99"
+        words 6433167 "c6b55d9ac70b2a566f0307c6f80d3136fb839ed8e70bb16186324747df58668b"),
+    pair!("en-sv" "33d522d806c041cdebecd549c558d22a2b9b4ea4"
+        reader 48513438 "2477c172f2001ee486f2d21e452c4d74838af973dfb58d00cf53632c2e3f3dba"
+        writer 55792232 "9aa80d76a5c67a89e208367cb0b3315dffbedcc685ce86da0ef9b99442695ee3"
+        words 5450794 "63498964420ffe2b50435706b4bf7873ea7083103a82dff908b21a6d50a6ebf0"),
+    pair!("en-da" "33862dc071a5cc43e821e60742553c501c587e77"
+        reader 49791390 "0b607addd3d4eb4ab6560cbcdac6f0018bf90b52eee2069412ba9f4a2e00f2f6"
+        writer 57080168 "0e612107b64044539d273234c9baeea724f47d0523156443426cc781bc9834d0"
+        words 5685484 "3976d53decc408b6b6dfc41a1e9378eda3a5965045b82bfcf30a6df75003a41a"),
+    pair!("en-cs" "ed163ca109a93297e2f055eb3397bd33230141ad"
+        reader 51623838 "5ca546c92abb310fc14e5dcfc421252a83b1595ca91d117cac9afda7ab7d7c38"
+        writer 58926932 "a56fdbde5ee225f0e318cad4a1dae98a4831b8f283a2128e72353849a7f614f6"
+        words 6142807 "9bf5510af67da10124ffbcc6b37216a763d1ca98f3bb59a45eebc0a60ee98c28"),
+    pair!("en-ru" "e050376e960175e8ddc5cff85025dc8436cddd68"
+        reader 51628446 "97f28d8295d231b7da721ded06fa8c034787df2122cd8f85b904abdc4d15bd53"
+        writer 58931576 "7efefcd793a5663bc204224a92a123524f3dfe2ffad59e5f73d6734d1b11ad04"
+        words 7205388 "981cd3d9fef6bb4dda8082afda716b65deb6717cb3ef35ac0b57002c09dec2bb"),
+    pair!("en-id" "b3b41f654c2fb3286d007dee1da7b0f47fd27d82"
+        reader 47674781 "9bfc9cf0f400f86ec11da24b2f56380fcfabab17fb2dbcf7bb4c1754b7076e24"
+        writer 54947023 "0a59ebfe85137a21055d9f73d9f83a59487f0cff31db452c7db3b6cdeca8e7c2"
+        words 5291338 "a14ba2391d9a1a4be8d6515590d1dcdf548a7701caf2eb431070784f23e06861"),
+    pair!("en-ROMANCE" "9d2ba69ac80c8e8453c3d9a1e2323a0e7b8ca3cd"
+        reader 52899742 "b4ddfd9338ba3d7c6b9c2d1410ed94fb7e06741226918cef6148031101bbd019"
+        writer 60212804 "b5f6d442da7fa69f9d500df90373d2fdca4f799c43696b41888353b5c3c8eb13"
+        words 6117691 "31cabbd7e3857f21bcde266b0e84585ef3282133acce42d3765e8f31cb5f4040"),
+    pair!("es-en" "eadfd7c658a9d8929ac3b8e996b68a68e2c7d480"
+        reader 52899742 "c01e70f8455efc350831aa2af7ed187b16829241f0018ba07d1ba643a391bc18"
+        writer 60212804 "4cd91ab30240d295ce907b5100826031838c672005e57e524d711122d75605fa"
+        words 6262682 "285eb29e7155ee48851a77960797813f86a125f70d2c1a124f613f1fbd2b19c3"),
+    pair!("fr-en" "6b166a182780e118c997879d0ad5be4b53671644"
+        reader 50090398 "e727cb26ac6bf816394c49671af69c9ae5798868fed1e40849872415dffc1772"
+        writer 57381512 "73bc7ac8e29c42e6f212ebcc29a2991d3646a04aabb642c0036aa54b40e4e1a9"
+        words 5637839 "8391785c1a2139e7af4678571ccd8dc654ecbb72e4be186940f65d7c604f0246"),
+    pair!("de-en" "399dfd68706739fffd503f876093e455ae268a06"
+        reader 49366942 "4cedda8f8c89b72a42b3c6cd1e7a27f2de24457093e3bf80cb3e46829641fcd8"
+        writer 56652404 "4712800584b2d77c2f9e620bf29523e2b20b62f65ade5011ee01780e2b0ea5d3"
+        words 5498450 "8e0fcf45621ea87fa680c7f9969c37a7f819c1f4c7658a2e6e0879b866a14b17"),
+    pair!("it-en" "fd0b89b9c052adc1f2f64152f555aa17353728be"
+        reader 60773278 "a025d2d85c90da23880116b67175e43e71921d8d2bf446b9f1eacdc86015aa4c"
+        writer 68147852 "aebc2789cd2ef8062fbda020bac90b61e68458ba98a4c43cea63c1d2310ba2b8"
+        words 7942314 "c19e1dac8287ec5c5d47a0d81be5e0fd11755666b996c764ef4d13bb8117e3a2"),
+    pair!("nl-en" "82c42d95d1508037cbe7172d85fd4e940a2f3584"
+        reader 53937566 "7b8b1e9071bed8e2394e3bd2f65b952700b1dd1293d087141134c8bac018653b"
+        writer 61258736 "ad4df9a08f16952c0d9ee06807f54d62fcd07a9109c2c0b8ea05a4422d7bf4d7"
+        words 6433167 "c6b55d9ac70b2a566f0307c6f80d3136fb839ed8e70bb16186324747df58668b"),
+    pair!("sv-en" "63a40256869b6a2b29a84e47aa7f03524fa5f3a2"
+        reader 48513438 "07ae6446ef6520117da869986e396ee55b05c471124ff851399701253fb306cc"
+        writer 55792232 "29973afcd575cc61d17133d432fa1a81d8ba1f4b717b247384c2eb11342a472d"
+        words 5450794 "63498964420ffe2b50435706b4bf7873ea7083103a82dff908b21a6d50a6ebf0"),
+    pair!("da-en" "6496d5e47a016552357be8f06294096609256ac4"
+        reader 49791389 "0c4522c24f540c82a3e5ae58a079a9919448adf23798142a1821f189646715d7"
+        writer 57080167 "871e5ed856e41b95f1a7b32ff4cdb683e1092963bf2300d502298a1fcb4fb0ed"
+        words 5685484 "3976d53decc408b6b6dfc41a1e9378eda3a5965045b82bfcf30a6df75003a41a"),
+    pair!("fi-en" "a623e4812687be788e3ab720c8a950ab64704793"
+        reader 50164638 "3891d400cfe8693a6f590078302dabc15cbc7289e194a9261d90eceee573dc82"
+        writer 57456332 "320fb97fed0f0989a3a1a4777f77a8b236f41c2b59c4503f659f5eea5b5f01c6"
+        words 5772430 "bcd82fcb3b9137047f6391e38a787e14935e9c24f99858845275acbac8443f76"),
+    pair!("cs-en" "c9f7336d1cf49ba5b7a412cba3b86999fa781716"
+        reader 51623838 "df08c5a2382cf5a801862f5bc8064cfa5665442db8e7a560d6e580a3d2222e4c"
+        writer 58926932 "811d43692ec5d65ff1dd9da69044b68cb867d225346f912309cd2be834115e66"
+        words 6142807 "9bf5510af67da10124ffbcc6b37216a763d1ca98f3bb59a45eebc0a60ee98c28"),
+    pair!("hu-en" "c9e8a7617fb4cb4fca3785c5bb22cfe457cde00b"
+        reader 51630494 "f0dce998a12ce35d4880d5f6ac153807be88bb50691244e512e9605b2cabd6fe"
+        writer 58933640 "c8d9338328feecf6b21ca74a075a8fa6484c45b2fece2b96d2cf65c4cc7c31dd"
+        words 6133233 "05467c7d69c3755d66e02b34d58d9643d0b2e7c28d3e761ba6036d7c855326c5"),
+    pair!("ru-en" "afe8c6c738ec81b6d033fd8f44f9678a639a7c67"
+        reader 51628446 "c10df0466540534bb70c4402d539c349b8bfa9968184cad89f51408cf13e7eb7"
+        writer 58931576 "25e7ff97b201bce64ab9c39749761d657b70b8602bcbc1ce01c67f713e90ffdf"
+        words 7205388 "981cd3d9fef6bb4dda8082afda716b65deb6717cb3ef35ac0b57002c09dec2bb"),
+    pair!("uk-en" "b2ad6afa424aaeff8913ff350860b7a7b7c0a607"
+        reader 51151774 "5e8c4c7e88742efa0a8e013f3897f17e29357d54b8c86a13472669546d6ed561"
+        writer 58451180 "ffa6d28d5fa0ff4ed930969d9ca4bac2d80ff11172198e93dc6332db49ddb36b"
+        words 6922026 "48957126b17d9c51d0331a64da2761a83f359d5b1365d629bb1599ae64269530"),
+    pair!("vi-en" "541dfd72ec07e8f1563795e0224408ad8d729e80"
+        reader 47133597 "fa7bd78e8bed6bdc03728f62f1592c4bb52d9e12795496604c1e990e102abdb2"
+        writer 54401611 "540edbcc08bab0b42c03576a759fd9b4d5fc99996ac3178630733916dc2325cb"
+        words 5169708 "c41cc5afd26c053770b60e1031577bb7a8e2f3c2eeacde2a34f5c15abfd4eafd"),
+    pair!("id-en" "c38ef36c843b71177da903442835c3c870975fd6"
+        reader 47674782 "c5ab889ecf81e120e53f0f39800c0609d8d77b6c4a32212d73a85e3cfeb66293"
+        writer 54947024 "d65eeab370c2873bdf22a7b2b311f0f636aa693b8edd55c60b6b1db8473268dd"
+        words 5291338 "a14ba2391d9a1a4be8d6515590d1dcdf548a7701caf2eb431070784f23e06861"),
+    pair!("ROMANCE-en" "f60feaabe8bb435a5871e7702b25f53a01e770f8"
+        reader 52899741 "13750ba31ee80c88f6bbb28aa03320674c50394efb95f791d5c4f5c8894232bf"
+        writer 60212803 "5c0d95a8072a463c747343cf25ac9b4a17e9a90e08131e7efab12691ca13c979"
+        words 6120151 "34979cc78f4dfa92f7b39ad8f0d4068dc7d1be61940f09db5ac77818e013bd99"),
+    pair!("pl-en" "aeaf0e003b045248c28a559a5ce6027b54ebdaba"
+        reader 52095390 "2416eb3c6db52a2d116539bf673b596e6a3d1453153b17778e85c9f55249c832"
+        writer 59402168 "9ad9da5bce473ca06a9b0a3dbf0793675827e5668ab501e5dc65dac8cecd93ba"
+        words 6118576 "788e7e69a1dcb862ced197e440581bfcb672b37173dd0c5ff55649c7c8394f74"),
+    pair!("ja-en" "1a906cfaaf7c8f4193f67f5885c082aa6dbd9d16"
+        reader 50705822 "345262b16bcdda1468b0f3380c112b7ce79f731176b4b1d21f6edd5b2ae0d25c"
+        writer 58001744 "b304d0014e4e1575437b6af95467b6cb54405d923732d8359113bd6dbbee93c0"
+        words 5991485 "770ff2855437cf44f1f110550c5a9dca773253a167aeac36076b2073d259aa3b"),
+    pair!("ko-en" "d9fa1ac6008242100fecb4fff9b0a5917a1be81f"
+        reader 52899741 "210e1d2cb5b457cdeeffe288099cc9d1df9f13c35dc3d39fde4ba252af877380"
+        writer 60212803 "e131732653a6d3cec42a8b65f8844980042b036bdaca931446bc4b3530bc3506"
+        words 6487044 "147a41edd62b08c79be8cfe6d3102ad19d8a964ac061b4bd6840ac45d0112011"),
+    pair!("zh-en" "39d480d52a9ea3065a1f117adfe4dbc55de10e6f"
+        reader 52899742 "84d5e171b626bc8b6b220d022ac58696e9528c25deeacca62b5cbf4364547a99"
+        writer 60212804 "c6b7f04ff1ba0fbd1bf6852599b4c0cad6fe512d57cd887f44ef36cf705424cb"
+        words 6381339 "b306d0301cf280bfd647d7067b5ade2a97b987e6d678df110703c002433643ff"),
+    pair!("hi-en" "99853100ed9d932987a6816e8cf7b1b6742a6116"
+        reader 50916254 "dc5a1b084a83019bbb9798809dea5f2d16cc30a9a257238ec93120b3c2892ebf"
+        writer 58213820 "52655659006c8ce742cc761282d49b3be4e73bfbf080f1b6a546aa96170d5813"
+        words 6578153 "bcf130f7fd0c371040618d74b6f19cf252d73c6734443676016302e4b94d78bb"),
+    pair!("ar-en" "09c7556866400dcc53562ba8d7035119e7d9a2c1"
+        reader 51790238 "d9b0d612acff86cf87634b49bda566d1ef39b312837de549786ea18fecefc708"
+        writer 59094632 "cdb25ae736afe9d48035b0ea311ab4b25f315810fab7f3c6f6cb0d8d87af35fa"
+        words 6734647 "86c78b55d2428e4479e21ce4c27266f7c5e1d52bcabcadff29bfda77f6ad3200"),
+];

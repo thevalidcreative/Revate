@@ -1,128 +1,85 @@
-import { useCallback, useEffect, useState } from "react";
-import { Monitor, MousePointerClick } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { Wordmark } from "@/components/Brand/Logo";
-import { cn } from "@/lib/utils";
-import { closeAllPickers, displayChosen, listDisplayRects } from "@/lib/tauri";
-import type { DisplayRect } from "@/types/events";
+import { closePickers, displayChosen, listDisplays } from "@/lib/tauri";
+import type { DisplayRect, Rect } from "@/types/app";
+
+/** Shorter drags count as a click. */
+const CLICK = 12;
 
 /**
- * Full-screen overlay rendered inside one of the per-monitor picker windows
- * spawned by `open_display_picker`. The window is already sized to exactly
- * cover its monitor, so this is just the visual layer:
- *
- *   idle   → dimmed backdrop, display name + resolution, muted grab pill
- *   hover  → violet inset border + a filled "Record here" pill
- *   click  → `display_chosen` closes every overlay and reports back to main
- *   Esc    → `close_all_pickers`
+ * Covers one display: click to record all of it, drag to record a part.
  */
 export default function DisplayPicker({ index }: { index: number }) {
   const [display, setDisplay] = useState<DisplayRect | null>(null);
-  const [hovered, setHovered] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [from, setFrom] = useState<{ x: number; y: number } | null>(null);
+  const [to, setTo] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
-    let cancelled = false;
-    listDisplayRects()
-      .then((rects) => {
-        if (!cancelled) {
-          setDisplay(rects.find((rect) => rect.index === index) ?? null);
-        }
-      })
-      .catch(() => {
-        /* overlay still works without the label */
-      });
-    return () => {
-      cancelled = true;
+    document.documentElement.style.background = "transparent";
+    document.body.style.background = "transparent";
+    listDisplays()
+      .then((all) => setDisplay(all.find((d) => d.index === index) ?? null))
+      .catch(console.error);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") void closePickers();
+      if (event.key === "Enter") void displayChosen(index, null);
     };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [index]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        void closeAllPickers();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  // Physical pixels per CSS pixel, measured rather than assumed.
+  const scale = display ? display.width / window.innerWidth : window.devicePixelRatio;
+  const box: Rect | null = from && {
+    x: Math.min(from.x, to.x),
+    y: Math.min(from.y, to.y),
+    width: Math.abs(to.x - from.x),
+    height: Math.abs(to.y - from.y),
+  };
+  const dragged = box !== null && (box.width > CLICK || box.height > CLICK);
 
-  const choose = useCallback(async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await displayChosen(index);
-    } catch (error) {
-      console.error("display_chosen failed", error);
-      setBusy(false);
-    }
-  }, [busy, index]);
+  const finish = () => {
+    if (!box) return;
+    setFrom(null);
+    const px = (v: number) => Math.round(v * scale);
+    const area = dragged
+      ? { x: px(box.x), y: px(box.y), width: px(box.width), height: px(box.height) }
+      : null;
+    displayChosen(index, area).catch(console.error);
+  };
 
   return (
-    <button
-      type="button"
-      aria-label="Record this display"
-      onClick={choose}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="fixed inset-0 grid cursor-pointer place-items-center bg-black/40 text-foreground outline-none select-none"
+    <div
+      className="fixed inset-0 cursor-crosshair overflow-hidden text-white select-none"
+      style={{ background: dragged ? "transparent" : "rgba(0,0,0,0.45)" }}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setFrom({ x: event.clientX, y: event.clientY });
+        setTo({ x: event.clientX, y: event.clientY });
+      }}
+      onPointerMove={(event) => setTo({ x: event.clientX, y: event.clientY })}
+      onPointerUp={finish}
     >
-      {/* Violet inset frame on hover */}
-      <span
-        className={cn(
-          "pointer-events-none absolute inset-2 rounded-3xl border-2 transition-all duration-150",
-          hovered
-            ? "border-[#8B5CF6] bg-[#8B5CF6]/10 shadow-[inset_0_0_120px_rgba(139,92,246,0.35)]"
-            : "border-white/20",
-        )}
-      />
-
-      <span className="pointer-events-none absolute top-6 left-8 flex items-center gap-2.5">
-        <Wordmark size={22} textClassName="text-white/90" />
-      </span>
-
-      <span className="pointer-events-none absolute top-6 right-8 text-[12px] font-medium tracking-wide text-white/60 uppercase">
-        Press Esc to cancel
-      </span>
-
-      <span
-        className={cn(
-          "pointer-events-none relative flex flex-col items-center gap-5 transition-transform duration-150",
-          hovered && "scale-[1.03]",
-        )}
-      >
-        <span className="flex flex-col items-center gap-1.5 rounded-2xl bg-black/55 px-7 py-5 backdrop-blur-md ring-1 ring-white/10">
-          <span className="flex items-center gap-2 text-white">
-            <Monitor className="size-4 opacity-70" />
-            <span className="text-[17px] font-semibold tracking-tight">
-              {display ? display.name : `Display ${index + 1}`}
-            </span>
-            {display?.isPrimary && (
-              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/80 uppercase">
-                Primary
-              </span>
-            )}
-          </span>
-          {display && (
-            <span className="text-[12px] tabular-nums text-white/60">
-              {display.width} × {display.height}
-              {display.scaleFactor !== 1 && ` · ${display.scaleFactor}×`}
-            </span>
-          )}
-        </span>
-
-        <span
-          className={cn(
-            "inline-flex items-center gap-2 rounded-full px-6 py-3 text-[14px] font-semibold shadow-lg transition-all duration-150",
-            hovered
-              ? "bg-[#8B5CF6] text-white shadow-[#8B5CF6]/40"
-              : "bg-white/12 text-white/80 ring-1 ring-white/20 backdrop-blur-md",
-          )}
+      {dragged ? (
+        <div
+          className="absolute border-2 border-[#8B5CF6] shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]"
+          style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
         >
-          <MousePointerClick className="size-4" />
-          {busy ? "Selecting…" : "Record here"}
-        </span>
-      </span>
-    </button>
+          <span className="absolute top-2 left-2 rounded-md bg-black/80 px-2 py-1 text-[12px] tabular-nums">
+            {Math.round(box.width * scale)} × {Math.round(box.height * scale)}
+          </span>
+        </div>
+      ) : (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="rounded-2xl bg-black/75 px-8 py-6 text-center">
+            <p className="text-[18px] font-semibold">Click to record this screen</p>
+            <p className="mt-1 text-[14px] text-white/80">or drag to record part of it</p>
+            <p className="mt-4 text-[12px] text-white/60">
+              {display && `${display.name} · ${display.width} × ${display.height} · `}Esc to cancel
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

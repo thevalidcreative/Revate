@@ -1,0 +1,47 @@
+---
+title: Translate a video
+description: Make a copy of your video in another language, with translated captions, callouts and voice.
+---
+
+import Shot from "../../../components/Shot.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+Translate makes a **copy** of the project. Speech, captions and text callouts are translated and spoken in the new language. The original stays as it is.
+
+<Shot name="panel-translate" alt="The Translate settings: Into Spanish, From Detect automatically, Voice Woman 1, and a button to make a copy in Spanish" width={300} />
+
+## Make a copy
+
+<Steps>
+
+1. Give Revate something to translate. For your own speech, [write captions](/edit/captions/) first and correct them. A [voiceover](/automate/voiceover/) works too.
+2. Open **Smart** and find **Translate**.
+3. Choose the language under **Into**, and a voice.
+4. Choose **Make a copy**. The first time, the models are downloaded.
+5. The copy opens, with the language in its name, such as "Add a customer (Spanish)".
+
+</Steps>
+
+To keep the original sound and translate only what is written, choose **Keep the sound, translate only text** as the voice.
+
+## Languages
+
+| | Languages |
+| --- | --- |
+| **Into** | Czech, Danish, Dutch, English, French, German, Indonesian, Italian, Portuguese, Romanian, Russian, Spanish, Swedish |
+| **From** | All of the above, and Arabic, Chinese, Finnish, Hindi, Hungarian, Japanese, Korean, Polish, Ukrainian, Vietnamese |
+
+Between two languages other than English, the text goes through English. A direct pair with English therefore gives the best result.
+
+## Timing
+
+Some languages need more words. Revate speaks a line up to 1.25 times faster to stay with the picture. If a line still does not fit, it tells you which lines run late. Shorten their text in the copy, or [slow down the clip](/edit/clips/#change-the-speed).
+
+## Check it before you share it
+
+- Ask someone who speaks the language to watch the video.
+- Names and product words may be translated by mistake. Correct them in the captions, the callouts and the voiceover lines.
+- Text inside the recording itself, such as buttons, is part of the picture and is not translated.
+- Tell viewers that the voice was made by a computer.
+
+You can also translate [from the command line](/automate/command-line/#translate).

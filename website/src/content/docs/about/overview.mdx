@@ -1,0 +1,41 @@
+---
+title: How Revate works
+description: What happens between pressing record and getting a finished video.
+---
+
+import Flow from "../../../components/Flow.astro";
+
+<Flow label="From recording to finished file" steps={[
+  { title: "1. Record", text: "The screen, sound, webcam and pointer are saved as separate files." },
+  { title: "2. Plan", text: "Zooms are worked out from your clicks and typing." },
+  { title: "3. Edit", text: "You change the plan. The recording itself is never touched." },
+  { title: "4. Export", text: "One recording becomes a video, GIF, guide or demo." },
+]} />
+
+## 1. Record
+
+Revate records the screen **without the pointer** where the system allows it. Next to the video it keeps a list of what happened: where the pointer was, when you clicked, and when you typed. The microphone, computer audio and webcam each get their own file.
+
+That is why you can change the cursor's size, turn the webcam off or lower the music after recording.
+
+## 2. Plan
+
+When the editor opens, Revate looks at the clicks and typing and plans the zooms:
+
+- A zoom starts about half a second before the click, so the viewer sees what comes next.
+- Clicks within three seconds of each other share one zoom that fits them all.
+- If Revate can tell which button, field or menu you clicked, it frames all of it.
+
+## 3. Edit
+
+Everything you change is a setting on top of the recording: a cut, a zoom, a colour. Settings are saved as you work, and you can undo them.
+
+## 4. Export
+
+The preview and the export are drawn by the same code, so the file looks like what you saw. You can ask for several files at once, for example a landscape video, a vertical one and a caption file.
+
+## Learn more
+
+- [Everything Revate can do](/about/features/)
+- [How it is built](/about/architecture/)
+- [What is stored, and where](/export/files/)

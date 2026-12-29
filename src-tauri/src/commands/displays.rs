@@ -14,6 +14,7 @@ use tauri::{
 };
 
 use crate::state::RecordingState;
+use crate::utils::capture_meta::PixelRect;
 
 /// Emitted on the main window once the user has picked a display.
 pub const DISPLAY_CHOSEN_EVENT: &str = "display-chosen";
@@ -34,6 +35,14 @@ pub struct DisplayRect {
     pub height: u32,
     pub scale_factor: f64,
     pub is_primary: bool,
+}
+
+/// What the picker reports: a display, and the part of it to record if the user
+/// dragged a rectangle (physical pixels from the display's corner).
+#[derive(Debug, Clone, Serialize)]
+pub struct Picked {
+    pub index: usize,
+    pub area: Option<PixelRect>,
 }
 
 /// Every connected monitor, in the same order as `app.available_monitors()`.
@@ -136,24 +145,22 @@ pub async fn display_chosen(
     app: AppHandle,
     state: State<'_, RecordingState>,
     index: usize,
-) -> Result<DisplayRect, String> {
+    area: Option<PixelRect>,
+) -> Result<(), String> {
     let rects = list_display_rects(app.clone()).await?;
-    let chosen = rects
-        .get(index)
-        .cloned()
-        .ok_or_else(|| format!("unknown display index {index}"))?;
+    if index >= rects.len() {
+        return Err(format!("unknown display index {index}"));
+    }
+    let picked = Picked { index, area };
 
     *state.selected_display.lock().unwrap() = Some(index);
     close_picker_windows(&app, &state);
 
+    let _ = app.emit(DISPLAY_CHOSEN_EVENT, picked);
     if let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-        let _ = main.emit(DISPLAY_CHOSEN_EVENT, chosen.clone());
         let _ = main.set_focus();
-    } else {
-        let _ = app.emit(DISPLAY_CHOSEN_EVENT, chosen.clone());
     }
-
-    Ok(chosen)
+    Ok(())
 }
 
 /// Close every overlay window (e.g. when the user cancels with `Esc`).

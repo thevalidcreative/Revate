@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Settings } from "lucide-react";
 
 import { Logo } from "@/components/Brand/Logo";
+import { isMac } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 
 export interface AppShellProps {
@@ -19,10 +20,10 @@ export interface AppShellProps {
 /**
  * Revate application shell — one compact title strip plus the page body.
  *
- * The macOS title bar is an overlay (`titleBarStyle: "Overlay"` + `hiddenTitle`
- * in tauri.conf.json), so the traffic lights float over this 40px header. The
- * `pl-[78px]` gutter reserves their width, and `data-tauri-drag-region` keeps
- * the strip draggable.
+ * On macOS the title bar is an overlay, so the traffic lights float over this
+ * header and a 78px gutter reserves their width. Elsewhere the system draws its
+ * own title bar above it. `data-tauri-drag-region` keeps the strip
+ * draggable.
  *
  * Tauri's drag handler only starts a drag for a *bare* attribute when the click
  * lands directly on the element that carries it, so the logo/wordmark wrapper
@@ -47,7 +48,10 @@ export function AppShell({
     <div className="flex h-screen flex-col overflow-hidden bg-background text-[13px] text-foreground">
       <header
         data-tauri-drag-region
-        className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border pr-1.5 pl-[78px] select-none"
+        className={cn(
+          "flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border pr-1.5 select-none",
+          isMac ? "pl-[78px]" : "pl-3",
+        )}
       >
         <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
           <Logo size={20} />
